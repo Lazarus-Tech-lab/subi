@@ -1,0 +1,6 @@
+<resources>
+    <!-- Базовая XML-тема для окна приложения. Весь UI рисуется в Compose
+         (Material 3), тема нужна только до первого кадра и для системных баров.
+         Тема по умолчанию — тёмная (см. docs/UI.md). -->
+    <style name="Theme.Subi" parent="android:Theme.Material.NoActionBar" />
+</resources>

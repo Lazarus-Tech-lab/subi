@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+   Правила бэкапа/переноса (Android 12+). Шифрованные преференсы сессии
+   исключаем — ключ шифрования не переносится между устройствами.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="subi_session.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="subi_session.xml" />
+    </device-transfer>
+</data-extraction-rules>

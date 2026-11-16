@@ -1,0 +1,47 @@
+<resources>
+    <string name="app_name">subi</string>
+
+    <!-- Нижняя навигация -->
+    <string name="tab_home">Главная</string>
+    <string name="tab_search">Поиск</string>
+    <string name="tab_library">Библиотека</string>
+    <string name="tab_create">Создать</string>
+
+    <!-- Заглушки экранов (Фазы 0) -->
+    <string name="placeholder_home_title">Главная</string>
+    <string name="placeholder_home_subtitle">Лента секций появится в Фазе 4</string>
+    <string name="placeholder_search_title">Поиск</string>
+    <string name="placeholder_search_subtitle">Поиск с историей появится в Фазе 4</string>
+    <string name="placeholder_library_title">Библиотека</string>
+    <string name="placeholder_library_subtitle">Избранное и каталог появятся в Фазах 2–4</string>
+
+    <!-- Лист «Создать» -->
+    <string name="create_sheet_title">Создать</string>
+    <string name="create_playlist">Новый плейлист</string>
+    <string name="coming_soon">Скоро</string>
+
+    <!-- Экран входа (Фаза 1) -->
+    <string name="login_title">Вход</string>
+    <string name="login_subtitle">Подключение к серверу Subsonic / Navidrome</string>
+    <string name="login_url">Адрес сервера</string>
+    <string name="login_url_placeholder">https://music.example.com</string>
+    <string name="login_username">Логин</string>
+    <string name="login_password">Пароль</string>
+    <string name="login_show_password">Показать пароль</string>
+    <string name="login_hide_password">Скрыть пароль</string>
+    <string name="login_remember">Запомнить пароль</string>
+    <string name="login_connect">Подключиться</string>
+    <string name="login_connecting">Подключение…</string>
+
+    <!-- Ошибки входа (маппинг кодов API — docs/API.md §4) -->
+    <string name="error_invalid_url">Неверный адрес сервера</string>
+    <string name="error_network">Сервер недоступен — проверьте подключение к сети</string>
+    <string name="error_wrong_credentials">Неверный логин или пароль</string>
+    <string name="error_token_unsupported">Сервер не поддерживает вход по токену (возможно, LDAP-пользователь)</string>
+    <string name="error_incompatible_version">Несовместимые версии клиента и сервера — обновите сервер</string>
+    <string name="error_missing_parameter">Ошибка запроса к серверу</string>
+    <string name="error_forbidden">Доступ запрещён</string>
+    <string name="error_trial_expired">Закончился пробный период сервера</string>
+    <string name="error_not_found">Данные не найдены</string>
+    <string name="error_generic">Ошибка сервера</string>
+</resources>

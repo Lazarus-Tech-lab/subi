@@ -1,0 +1,196 @@
+# Архитектура «subi»
+
+Технический документ: слои, пакеты, потоки данных, ключевые библиотеки.
+Согласован с `PLAN.md` (фазы) и `UX.md`/`UI.md` (экраны и внешний вид).
+
+## 1. Обзор
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  feature/*  (Compose-экраны + ViewModel)                   │
+│    home · search · library · album · artist · playlist     │
+│    player · queue · login · settings                       │
+├────────────────────────────────────────────────────────────┤
+│  domain  (модели, репозитории-контракты, use-cases)        │
+├────────────────────────────────────────────────────────────┤
+│  data                                                       │
+│   ├─ subsonic   (Retrofit-интерфейс, DTO, авторизация)     │
+│   ├─ db         (Room: каталог, плейлисты, история)        │
+│   └─ repo       (реализации репозиториев, кэш, офлайн-first)│
+├────────────────────────────────────────────────────────────┤
+│  core     (theme, ui-компоненты, утилиты, ext)              │
+│  service  (MediaSessionService — плеер, живёт отдельно)     │
+└────────────────────────────────────────────────────────────┘
+```
+
+- Архитектура — **MVVM + Repository**; однонаправленный поток данных:
+  UI ← StateFlow ← ViewModel ← Repository ← (network | Room).
+- Плеер — **отдельный Service** (переживает убийство Activity), его
+  состояние — глобальный `PlayerState` (Flow), на который подписываются
+  мини-плеер, экран плеера, нотификация.
+
+## 2. Структура пакетов (`ru.lazarus.subi`)
+
+```
+ru.lazarus.subi
+├── SubiApp.kt                 # @HiltAndroidApp, инициализация
+├── MainActivity.kt             # Compose-хост, NavigationRoot
+├── core/
+│   ├── theme/                  # Color.kt, Type.kt, Theme.kt (M3 + dynamic)
+│   ├── ui/                     # переиспользуемые компоненты:
+│   │   ├── AlbumCard.kt, TrackListItem.kt, SectionHeader.kt
+│   │   ├── Skeleton.kt, EmptyState.kt, ErrorState.kt
+│   │   └── EqualizerBars.kt (индикатор «играет»)
+│   ├── navigation/             # Routes.kt, NavGraph (табы + стеки)
+│   └── util/                   # форматирование времени, md5, ext
+├── data/
+│   ├── subsonic/
+│   │   ├── SubsonicApi.kt      # Retrofit-интерфейс (все методы)
+│   │   ├── SubsonicDto.kt      # JSON-модели (kotlinx.serialization)
+│   │   ├── SubsonicConverterFactory.kt # обёртка ответа + ошибки API
+│   │   ├── SubsonicClient.kt   # Retrofit-клиенты, кэш per (url|user)
+│   │   ├── AuthInterceptor.kt  # u/t/s/v/c/f на каждый запрос
+│   │   ├── AuthSigner.kt       # md5(token), соль, константы API
+│   │   ├── SessionStore.kt     # профиль сервера (EncryptedSharedPreferences + память)
+│   │   └── SubsonicError.kt    # маппинг кодов ошибок
+│   ├── db/
+│   │   ├── SubiDatabase.kt     # Room
+│   │   ├── entity/             # AlbumEntity, ArtistEntity, TrackEntity...
+│   │   └── dao/                # AlbumDao, ArtistDao, SearchDao...
+│   ├── prefs/
+│   │   └── SettingsStore.kt    # тема, качество, порядок секций Home (Фаза 5)
+│   └── repo/                   # реализации domain-контрактов
+│       ├── AuthRepositoryImpl.kt
+│       ├── CatalogRepository.kt   # альбомы/артисты/жанры (+кэш)
+│       ├── PlaylistRepository.kt
+│       ├── SearchRepository.kt
+│       └── MediaAnnotationRepository.kt  # star/unstar, scrobble
+├── domain/
+│   ├── model/                  # Album, Artist, Track, Playlist, Genre, Session...
+│   └── repository/             # интерфейсы (для тестирования)
+├── feature/
+│   ├── login/                  # LoginScreen + LoginViewModel
+│   ├── home/                   # HomeScreen, HomeViewModel, секции
+│   ├── search/
+│   ├── library/
+│   ├── album/  artist/  playlist/
+│   ├── player/                 # PlayerScreen (модалка), QueueScreen
+│   └── settings/
+└── service/
+    ├── PlaybackService.kt      # MediaSessionService (Media3)
+    └── PlayerController.kt     # facade: play queue, shuffle, repeat…
+```
+
+Правило: `feature/*` не обращается к `data/*` напрямую — только через
+`domain`-интерфейсы (реализации внедряются Hilt'ом).
+
+## 3. Ключевые библиотеки
+
+| Задача | Библиотека | Версия (актуальная на старт) |
+|---|---|---|
+| Compose BOM | `androidx.compose:compose-bom` | latest |
+| Material 3 | `androidx.compose.material3:material3` | (в BOM) |
+| Navigation | `androidx.navigation:navigation-compose` | (в BOM) |
+| Lifecycle/ViewModel | `androidx.lifecycle:lifecycle-viewmodel-compose` | (в BOM) |
+| Media3 (ExoPlayer + session) | `androidx.media3:media3-exoplayer`, `media3-session` | 1.x |
+| Hilt | `com.google.dagger:hilt-android` + `hilt-navigation-compose` | 2.5x |
+| Retrofit | `com.squareup.retrofit2:retrofit` + converter-kotlinx-serialization | 3.x |
+| OkHttp (logging в debug) | `com.squareup.okhttp3:okhttp` + logging-interceptor | 5.x |
+| Kotlinx Serialization | `org.jetbrains.kotlinx:kotlinx-serialization-json` | 1.x |
+| Coil (Compose) | `io.coil-kt.coil3:coil-compose` | 3.x |
+| Room | `androidx.room:room-runtime/ktx` (+ KSP) | 2.7x |
+| DataStore | `androidx.datastore:datastore-preferences` | 1.x |
+| Security (пароли) | `androidx.security:security-crypto` | 1.1x |
+
+Сборка: AGP 9.x, **встроенный Kotlin** (плагин `kotlin-android` не нужен —
+AGP 9 включает Kotlin), KSP для Room, `kotlinx-serialization` plugin.
+Min SDK 24. Релиз: R8 full mode + `rules.keep` (существующий файл).
+
+## 4. Потоки данных
+
+### 4.1. Каталог (offline-first)
+```
+Экран → ViewModel → CatalogRepository
+   ├─ кэш Room → emit сразу (stale-показ)
+   └─ Subsonic API → refresh → Room → emit свежего
+```
+- Ключи кэша: `(serverId, endpoint, params)`.
+- Pull-to-refresh → принудительный network-first.
+
+### 4.2. Плеер
+```
+UI (мини-плеер/экран) ─┐
+нотификация/шторка ─────┼→ PlayerController ─→ MediaController (Media3)
+Android Auto (потом) ───┘         │
+                                  └→ MediaSessionService → ExoPlayer
+                                        │
+                                        └→ скробблер (scrobble в фоне)
+```
+- Очередь: `List<MediaItem>` в `MediaController`; shuffle/repeat —
+  состояние `PlayerState` (Flow), единое для всего UI.
+- Источник URL: `stream?id=…&u=…&t=…&s=…&v=…&c=…&maxBitRate=…&format=…`
+  (передаётся как `MediaItem` с query; авторизация — через
+  `DataSource`-перехватчик или полный URL — реализуем в фазе 3).
+- UI никогда не управляет ExoPlayer напрямую — только `PlayerController`.
+
+### 4.3. Сессия/аутентификация
+- `SessionStore` (`data/subsonic/`): единый профиль сервера — URL, логин,
+  пароль; персист в EncryptedSharedPreferences (Keystore) + кэш в памяти.
+  «Запомнить пароль» выключен → сессия живёт только до убийства процесса.
+- `AuthRepository.session: StateFlow<Session?>` — `null` → экран входа.
+  При старте значение читается синхронно, чтобы не мерцал стартовый маршрут.
+- `SubsonicClient` создаёт Retrofit-клиент с фиксированными учётными
+  данными (кэш per `(serverUrl, username)`), `AuthInterceptor` подписывает
+  запросы (соль — новая на каждый запрос).
+
+## 5. Навигация (Compose)
+
+```
+NavigationRoot
+├── LoginGraph            (если нет сессии)
+└── MainGraph             (Scaffold + NavigationBar + мини-плеер)
+    ├── HomeTab     → HomeScreen → (Album|Artist|Playlist|Search…)
+    ├── SearchTab   → SearchScreen → …
+    ├── LibraryTab  → LibraryScreen → …
+    └── Создать     → ModalBottomSheet (не таб)
+Плеер — отдельный overlay-граф (ModalBottomSheet-like), поверх MainGraph
+```
+- Каждый таб — `rememberNavController()` со своим back-stack.
+- Routes — строковые константы в `core/navigation/Routes.kt`
+  (без Safe Args — всё в Kotlin).
+- Мини-плеер рисуется в `MainGraph` Scaffold (bottomBar slot), скрывается
+  на экране плеера и входа.
+
+## 6. Состояния экранов (шаблон)
+
+```kotlin
+data class UiState(
+    val loading: Boolean = true,
+    val error: ErrorKind? = null,
+    val data: List<Album> = emptyList(),
+)
+
+sealed interface Event { … }   // one-shot: snackbar, навигация
+```
+- ViewModel: `StateFlow<UiState>`, `SharedFlow<Event>`.
+- Ошибки сети — `ErrorKind.Network | Server(code) | Unauthorized`,
+  UI показывает `ErrorState` + retry.
+
+## 7. Тесты
+
+- `domain`/`data`: unit (kotlin.test/junit): AuthInterceptor (подпись),
+  маппинг кодов ошибок, репозитории с fake-DAO/fake-API.
+- Compose UI smoke: login → home (по мере роста).
+- Нет покрытия в MVP: instrumented E2E (Maestro-подобные) — фаза 6.
+
+## 8. Нефункциональные решения
+
+- **Производительность**: списки — `LazyColumn/GridView` с `key`,
+  обложки — Coil (память/диск), без аллокаций в `composition`.
+- **Память**: Service держит только очередь и плеер; каталог — Room.
+- **Офлайн**: каталог из кэша, баннер «нет сети», плеер — ошибка потока
+  с ретраем (офлайн-файлы — фаза 6).
+- **Безопасность**: пароли — Keystore; URL/логин — DataStore; логи без
+  паролей (OkHttp logging — только debug, санитизация).
+- **Релиз**: minify on, `keepRules/rules.keep` (существующий), без
+  crash-репортинга в MVP (добавить Sentry/бэкенд — потом).

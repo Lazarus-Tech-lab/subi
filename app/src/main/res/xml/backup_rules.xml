@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+   Правила авто-бэкапа (Android ≤ 12).
+   Шифрованные преференсы сессии исключаем: ключ шифрования живёт в
+   Keystore устройства и при восстановлении на другом устройстве
+   недоступен — восстановленный файл был бы нечитаем (см. рекомендацию
+   androidx.security.crypto).
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="subi_session.xml" />
+</full-backup-content>
