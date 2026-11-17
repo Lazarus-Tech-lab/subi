@@ -80,6 +80,9 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
 
+    // Subsonic API (jvm-модуль)
+    implementation(project(":subsonic-api"))
+
     // Картинки
     implementation(libs.coil.compose)
 

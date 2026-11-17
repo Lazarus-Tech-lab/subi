@@ -34,7 +34,7 @@ class SubsonicClient(
     private val json: Json = defaultJson,
     private val httpClient: OkHttpClient = defaultHttpClient,
 ) {
-    private val api: SubsonicApi by lazy {
+    val api: SubsonicApi by lazy {
         Retrofit.Builder()
             .baseUrl(baseUrl.trimEnd('/') + "/rest/")
             .client(httpClient.newBuilder()
@@ -269,6 +269,22 @@ class SubsonicClient(
     /** Обложка (binary). */
     suspend fun getCoverArt(id: String, size: Int? = null): ResponseBody =
         api.getCoverArt(id, size)
+
+    /**
+     * URL обложки (`getCoverArt`) с авторизацией.
+     *
+     * `coverArtId` — значение атрибута `coverArt` сущности (не её `id`);
+     * для binary-метода `f=json` не передаём (см. docs/subsonic-api.md §2, §8).
+     *
+     * @return Полный URL `.../rest/getCoverArt?id=...&size=...` или `null`,
+     *  если `coverArtId` пуст.
+     */
+    fun coverArtUrl(coverArtId: String?, size: Int? = null): String? {
+        if (coverArtId.isNullOrBlank()) return null
+        val params = mutableListOf<Pair<String, String>>("id" to coverArtId)
+        if (size != null) params.add("size" to size.toString())
+        return url("getCoverArt", params, json = false)
+    }
 
     /** Текст песни. */
     suspend fun getLyrics(artist: String? = null, title: String? = null): LyricsPayload =

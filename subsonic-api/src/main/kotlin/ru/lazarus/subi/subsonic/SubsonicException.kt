@@ -9,9 +9,6 @@ class SubsonicException(
     serverMessage: String? = null,
 ) : Exception(serverMessage ?: "Subsonic error $code") {
 
-    /** Маппинг кодов ошибок → семантический тип. */
-    val kind: ApiErrorKind get() = kindForCode(code)
-
     /** true для ошибок аутентификации (40, 41). */
     val isAuthenticated: Boolean get() = code in listOf(40, 41)
 }
@@ -43,8 +40,8 @@ enum class ApiErrorKind {
     Generic,
 }
 
-/** Маппинг кодов ошибок Subsonic → ApiErrorKind. */
-fun kindForCode(code: Int): ApiErrorKind = when (code) {
+/** Маппинг кодов ошибок Subsonic → ApiErrorKind (internal). */
+internal fun kindForCode(code: Int): ApiErrorKind = when (code) {
     10 -> ApiErrorKind.MissingParameter
     20, 30 -> ApiErrorKind.IncompatibleVersion
     40 -> ApiErrorKind.WrongCredentials

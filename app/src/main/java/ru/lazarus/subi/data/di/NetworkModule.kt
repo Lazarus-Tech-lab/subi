@@ -2,6 +2,8 @@ package ru.lazarus.subi.data.di
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import coil3.ImageLoader
+import coil3.ImageLoader.Builder
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -12,6 +14,8 @@ import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import ru.lazarus.subi.data.image.SubsonicCoverArtFetcher
+import ru.lazarus.subi.data.session.SessionStore
 
 /**
  * Сетевые зависимости. AuthInterceptor здесь НЕ создаётся: он привязан
@@ -47,6 +51,22 @@ object NetworkModule {
             .addInterceptor(logging)
             .build()
     }
+
+    /**
+     * Coil ImageLoader: скачивает обложки (`getCoverArt`) с Subsonic-авторизацией
+     * через [SubsonicCoverArtFetcherFactory] (memory + disk cache по умолчанию).
+     */
+    @Provides
+    @Singleton
+    fun provideSubsonicImageLoader(
+        @ApplicationContext context: Context,
+        sessionStore: SessionStore,
+        okHttpClient: OkHttpClient,
+    ): ImageLoader = ImageLoader.Builder(context)
+        .components {
+            add(SubsonicCoverArtFetcher.Factory(sessionStore, okHttpClient))
+        }
+        .build()
 
     private fun isDebugBuild(context: Context): Boolean =
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

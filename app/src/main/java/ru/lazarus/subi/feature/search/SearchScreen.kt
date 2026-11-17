@@ -1,14 +1,473 @@
 package ru.lazarus.subi.feature.search
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
-import ru.lazarus.subi.core.ui.PlaceholderScreen
+import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackArt
+import ru.lazarus.subi.subsonic.Album
+import ru.lazarus.subi.subsonic.Song
+
+/** Задержка дебауна поиска (мс). */
+private const val SEARCH_DEBOUNCE_MILLIS = 500L
+
+/** Размер обложки (`getCoverArt?size=`) для результатов поиска. */
+private const val COVER_ART_SIZE = 300
 
 @Composable
-fun SearchScreen() {
-    PlaceholderScreen(
-        title = stringResource(R.string.placeholder_search_title),
-        subtitle = stringResource(R.string.placeholder_search_subtitle),
+fun SearchScreen(
+    viewModel: SearchViewModel = hiltViewModel(),
+    onAlbumClick: (Album) -> Unit = {},
+    onSongClick: (Song) -> Unit = {},
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val searchFocusRequester = remember { FocusRequester() }
+
+    // Автозаполнение: фокусируем поле при открытии экрана
+    LaunchedEffect(Unit) {
+        searchFocusRequester.requestFocus()
+    }
+
+    // Debounced search: ждём 500 мс после последнего ввода,
+    // затем выполняем поиск (LaunchedEffect перезапускается при каждом изменении query,
+    // поэтому предыдущий отложенный запуск отменяется)
+    LaunchedEffect(state.query) {
+        if (state.query.isBlank()) return@LaunchedEffect
+
+        delay(SEARCH_DEBOUNCE_MILLIS)
+        viewModel.search()
+    }
+
+    Scaffold(
+        topBar = {
+            SearchTopBar(
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                onClear = {
+                    viewModel.onQueryChange("")
+                    viewModel.clearResult()
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                },
+                onSearch = {
+                    if (state.query.isNotBlank()) {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        viewModel.search()
+                    }
+                },
+                focusRequester = searchFocusRequester,
+            )
+        },
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentAlignment = Alignment.Center,
+        ) {
+            val currentError = state.error
+            val currentResult = state.result
+
+            when {
+                state.loading -> {
+                    CircularProgressIndicator()
+                }
+
+                currentError != null -> {
+                    SearchErrorView(
+                        error = currentError,
+                        onRetry = { viewModel.search() },
+                    )
+                }
+
+                currentResult is SearchResult.Empty -> {
+                    // Поиск завершился, но ничего не найдено
+                    SearchNoResultsView()
+                }
+
+                currentResult != null -> {
+                    val result = currentResult
+                    SearchResultsView(
+                        result = result,
+                        onAlbumClick = onAlbumClick,
+                        onSongClick = onSongClick,
+                        getCoverArt = viewModel::coverArtModel,
+                    )
+                }
+
+                state.query.isBlank() -> {
+                    SearchEmptyView()
+                }
+
+                else -> {
+                    // Запрос введён, но debounce ещё не сработал
+                    SearchEmptyView()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        SearchTextField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onClear = onClear,
+            onSearch = onSearch,
+            focusRequester = focusRequester,
+        )
+    }
+}
+
+@Composable
+private fun SearchTextField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester),
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.search_placeholder),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        shape = RoundedCornerShape(24.dp),
+        leadingIcon = {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        Icons.Default.Clear,
+                        contentDescription = stringResource(R.string.clear_search),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            imeAction = ImeAction.Search,
+        ),
+        keyboardActions = KeyboardActions(
+            onSearch = { onSearch() },
+        ),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+            unfocusedIndicatorColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+            disabledIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
     )
+}
+
+@Composable
+private fun SearchResultsView(
+    result: SearchResult,
+    onAlbumClick: (Album) -> Unit,
+    onSongClick: (Song) -> Unit,
+    getCoverArt: (String?, Int) -> Any?,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp),
+    ) {
+        if (result is SearchResult.Success) {
+            if (result.artists.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.search_artists),
+                        count = result.artists.size,
+                    )
+                }
+                items(result.artists, key = { it.id }) { artist ->
+                    SearchResultItem(
+                        icon = Icons.Default.Search,
+                        title = artist.name,
+                        subtitle = stringResource(R.string.search_artist),
+                        onClick = {},
+                    )
+                }
+            }
+
+            if (result.albums.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.search_albums),
+                        count = result.albums.size,
+                    )
+                }
+                items(result.albums, key = { it.id }) { album ->
+                    SearchResultItem(
+                        icon = Icons.Default.Search,
+                        title = album.name,
+                        subtitle = album.artist ?: "",
+                        onClick = { onAlbumClick(album) },
+                        artworkModel = getCoverArt(album.coverArt, COVER_ART_SIZE),
+                    )
+                }
+            }
+
+            if (result.songs.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.search_songs),
+                        count = result.songs.size,
+                    )
+                }
+                items(result.songs, key = { it.id }) { song ->
+                    SearchResultItem(
+                        icon = Icons.Default.Search,
+                        title = song.title,
+                        subtitle = buildString {
+                            if (song.artist != null) append(song.artist)
+                            if (song.album != null) {
+                                if (isNotEmpty()) append(" · ")
+                                append(song.album)
+                            }
+                        },
+                        onClick = { onSongClick(song) },
+                        artworkModel = getCoverArt(song.coverArt, COVER_ART_SIZE),
+                        isTrack = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchNoResultsView(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.search_no_results),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    count: Int,
+) {
+    Text(
+        text = "$title ($count)",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 16.dp),
+    )
+}
+
+@Composable
+private fun SearchResultItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    artworkModel: Any? = null,
+    isTrack: Boolean = false,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (artworkModel != null) {
+            if (isTrack) {
+                TrackArt(
+                    model = artworkModel,
+                    contentDescription = title,
+                    modifier = Modifier.size(48.dp),
+                )
+            } else {
+                AlbumArt(
+                    model = artworkModel,
+                    contentDescription = title,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
+        } else {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchErrorView(
+    error: SearchError,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            Icons.Default.Clear,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Text(
+            text = when (error) {
+                is SearchError.Network -> stringResource(R.string.error_network)
+                is SearchError.Server -> "${stringResource(R.string.error_generic)} (${error.code})"
+                is SearchError.Unknown -> stringResource(R.string.error_generic)
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.material3.Button(onClick = onRetry) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}
+
+@Composable
+private fun SearchEmptyView(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Default.Search,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+        )
+        Text(
+            text = stringResource(R.string.search_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+    }
 }

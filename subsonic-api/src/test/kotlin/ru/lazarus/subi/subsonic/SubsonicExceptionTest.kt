@@ -27,22 +27,22 @@ class SubsonicExceptionTest {
 
     @Test
     fun `kind - official codes`() {
-        assertEquals(ApiErrorKind.Generic, SubsonicException(0).kind)
-        assertEquals(ApiErrorKind.MissingParameter, SubsonicException(10).kind)
-        assertEquals(ApiErrorKind.IncompatibleVersion, SubsonicException(20).kind)
-        assertEquals(ApiErrorKind.IncompatibleVersion, SubsonicException(30).kind)
-        assertEquals(ApiErrorKind.WrongCredentials, SubsonicException(40).kind)
-        assertEquals(ApiErrorKind.TokenUnsupported, SubsonicException(41).kind)
-        assertEquals(ApiErrorKind.Forbidden, SubsonicException(50).kind)
-        assertEquals(ApiErrorKind.TrialExpired, SubsonicException(60).kind)
-        assertEquals(ApiErrorKind.NotFound, SubsonicException(70).kind)
+        assertEquals(ApiErrorKind.Generic, kindForCode(0))
+        assertEquals(ApiErrorKind.MissingParameter, kindForCode(10))
+        assertEquals(ApiErrorKind.IncompatibleVersion, kindForCode(20))
+        assertEquals(ApiErrorKind.IncompatibleVersion, kindForCode(30))
+        assertEquals(ApiErrorKind.WrongCredentials, kindForCode(40))
+        assertEquals(ApiErrorKind.TokenUnsupported, kindForCode(41))
+        assertEquals(ApiErrorKind.Forbidden, kindForCode(50))
+        assertEquals(ApiErrorKind.TrialExpired, kindForCode(60))
+        assertEquals(ApiErrorKind.NotFound, kindForCode(70))
     }
 
     @Test
     fun `kind - unknown codes fall back to generic`() {
-        assertEquals(ApiErrorKind.Generic, SubsonicException(999).kind)
-        assertEquals(ApiErrorKind.Generic, SubsonicException(-1).kind)
-        assertEquals(ApiErrorKind.Generic, SubsonicException(100).kind)
+        assertEquals(ApiErrorKind.Generic, kindForCode(999))
+        assertEquals(ApiErrorKind.Generic, kindForCode(-1))
+        assertEquals(ApiErrorKind.Generic, kindForCode(100))
     }
 
     @Test
@@ -85,6 +85,6 @@ class SubsonicExceptionTest {
 
     @Test
     fun `kind - code 10 is MissingParameter`() {
-        assertEquals(ApiErrorKind.MissingParameter, SubsonicException(10).kind)
+        assertEquals(ApiErrorKind.MissingParameter, kindForCode(10))
     }
 }

@@ -3,6 +3,7 @@ package ru.lazarus.subi.subsonic
 import java.lang.reflect.Type
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
@@ -44,8 +45,20 @@ internal fun <T> parseEnvelope(json: Json, body: String, type: Type): T {
     if (response.isFailed()) {
         throw SubsonicException(response.errorCode(), response.errorMessage())
     }
+    val element = resultsElement(response)
     val elementSerializer = serializer(type) as KSerializer<T>
-    return json.decodeFromJsonElement(elementSerializer, response)
+    return json.decodeFromJsonElement(elementSerializer, element)
+}
+
+/**
+ * Элемент, содержащий результаты метода. Для методов с именованным
+ * результатом (`searchResult2`, `searchResult3`) — вложенный объект;
+ * для остальных — сам объект `subsonic-response`.
+ */
+private fun resultsElement(response: JsonObject): JsonElement = when {
+    response.containsKey("searchResult2") -> response["searchResult2"] ?: response
+    response.containsKey("searchResult3") -> response["searchResult3"] ?: response
+    else -> response
 }
 
 /** Разобрать тело как SubsonicResponse (для проверки). */

@@ -44,4 +44,16 @@
     <string name="error_trial_expired">Закончился пробный период сервера</string>
     <string name="error_not_found">Данные не найдены</string>
     <string name="error_generic">Ошибка сервера</string>
+
+    <!-- Поиск -->
+    <string name="back">Назад</string>
+    <string name="search_placeholder">Исполнитель, альбом или трек</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="search_artists">Исполнители</string>
+    <string name="search_albums">Альбомы</string>
+    <string name="search_songs">Треки</string>
+    <string name="search_artist">исполнитель</string>
+    <string name="search_empty">Начните вводить для поиска</string>
+    <string name="search_no_results">По вашему запросу ничего не нашлось</string>
+    <string name="retry">Повторить</string>
 </resources>

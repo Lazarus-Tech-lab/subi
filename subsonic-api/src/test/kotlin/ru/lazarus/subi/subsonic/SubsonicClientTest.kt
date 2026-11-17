@@ -155,7 +155,7 @@ class SubsonicClientTest {
             fail("Expected SubsonicException")
         } catch (e: SubsonicException) {
             assertEquals(40, e.code)
-            assertEquals(ApiErrorKind.WrongCredentials, e.kind)
+            assertEquals(ApiErrorKind.WrongCredentials, kindForCode(e.code))
             assertTrue(e.isAuthenticated)
         }
     }

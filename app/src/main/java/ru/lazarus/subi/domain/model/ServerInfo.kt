@@ -2,7 +2,7 @@ package ru.lazarus.subi.domain.model
 
 /**
  * Активная сессия — то, что видит UI. Пароль сюда не попадает:
- * он остаётся в data-слое ([ru.lazarus.subi.data.subsonic.SessionStore]).
+ * он остаётся в data-слое ([ru.lazarus.subi.data.session.SessionStore]).
  */
 data class Session(
     val serverUrl: String,
