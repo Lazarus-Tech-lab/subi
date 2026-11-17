@@ -1,0 +1,175 @@
+package ru.lazarus.subi.subsonic
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+/**
+ * Интеграционные тесты SubsonicClient с MockWebServer.
+ * Проверяют генерацию URL, парсинг ответов, обработку ошибок.
+ */
+class SubsonicClientTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var client: SubsonicClient
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        explicitNulls = false
+    }
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        val okHttpClient = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .build()
+        client = SubsonicClient(
+            baseUrl = server.url("/").toString(),
+            user = "joe",
+            password = "sesame",
+            clientName = "subi",
+            apiVersion = "1.16.1",
+            json = json,
+            httpClient = okHttpClient,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private fun enqueueJson(body: String, code: Int = 200) {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(code)
+                .setHeader("Content-Type", "application/json")
+                .setBody(body)
+        )
+    }
+
+    // ─── URL generation ──────────────────────────────────────────────
+
+    @Test
+    fun `url generates correct URL with auth params`() {
+        val url = client.url("ping", emptyList(), true)
+        assertTrue(url.contains("/rest/ping?"))
+        assertTrue(url.contains("u=joe"))
+        assertTrue(url.contains("v=1.16.1"))
+        assertTrue(url.contains("c=subi"))
+        assertTrue(url.contains("f=json"))
+        val salt = Regex("[?&]s=([0-9a-f]{32})").find(url)
+        assertNotNull(salt)
+        val token = Regex("[?&]t=([0-9a-f]{32})").find(url)
+        assertNotNull(token)
+        // токен = md5(пароль + соль)
+        assertEquals(AuthSigner.token("sesame", salt!!.groupValues[1]), token!!.groupValues[1])
+    }
+
+    @Test
+    fun `url without json returns no f=json`() {
+        val url = client.url("stream", listOf("id" to "123"), false)
+        assertFalse(url.contains("f=json"))
+        assertTrue(url.contains("id=123"))
+    }
+
+    @Test
+    fun `url encodes parameter values`() {
+        val url = client.url("search3", listOf("query" to "AC/DC & co"), true)
+        assertTrue(url.contains("query=AC%2FDC+%26+co"))
+    }
+
+    // ─── parseEnvelope ───────────────────────────────────────────────
+
+    @Test
+    fun `parseEnvelope parses ok envelope`() {
+        val body = """{"subsonic-response":{"status":"ok","version":"1.16.1","serverVersion":"0.53.3"}}"""
+        val result = parseEnvelope<PingPayload>(json, body, PingPayload::class.java)
+        assertEquals("0.53.3", result.serverVersion)
+    }
+
+    @Test
+    fun `parseEnvelope throws SubsonicException on failed status`() {
+        val body = """{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong credentials"},"version":"1.16.1"}}"""
+        try {
+            parseEnvelope<PingPayload>(json, body, PingPayload::class.java)
+            fail("Expected SubsonicException")
+        } catch (e: SubsonicException) {
+            assertEquals(40, e.code)
+            assertEquals("Wrong credentials", e.message)
+        }
+    }
+
+    @Test
+    fun `parseEnvelope throws SubsonicParseException without envelope`() {
+        try {
+            parseEnvelope<PingPayload>(json, """{"foo":"bar"}""", PingPayload::class.java)
+            fail("Expected SubsonicParseException")
+        } catch (e: SubsonicParseException) {
+            assertNotNull(e.message)
+        }
+    }
+
+    // ─── MockWebServer: реальные запросы ─────────────────────────────
+
+    @Test
+    fun `ping sends auth params and parses response`() = runBlocking {
+        enqueueJson("""{"subsonic-response":{"status":"ok","version":"1.16.1","serverVersion":"0.53.3","openSubsonic":true}}""")
+
+        val result = client.ping()
+
+        assertEquals("0.53.3", result.serverVersion)
+        assertEquals(true, result.openSubsonic)
+
+        val request = server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull(request)
+        assertEquals("GET", request!!.method)
+        assertEquals("/rest/ping", request.requestUrl!!.encodedPath)
+        assertEquals("joe", request.requestUrl!!.queryParameter("u"))
+        assertEquals("1.16.1", request.requestUrl!!.queryParameter("v"))
+        assertEquals("subi", request.requestUrl!!.queryParameter("c"))
+        assertEquals("json", request.requestUrl!!.queryParameter("f"))
+        val salt = request.requestUrl!!.queryParameter("s")
+        assertNotNull(salt)
+        assertEquals(AuthSigner.token("sesame", salt!!), request.requestUrl!!.queryParameter("t"))
+    }
+
+    @Test
+    fun `ping throws SubsonicException on failed response`() {
+        enqueueJson("""{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}""")
+
+        try {
+            runBlocking { client.ping() }
+            fail("Expected SubsonicException")
+        } catch (e: SubsonicException) {
+            assertEquals(40, e.code)
+            assertEquals(ApiErrorKind.WrongCredentials, e.kind)
+            assertTrue(e.isAuthenticated)
+        }
+    }
+
+    @Test
+    fun `getArtist passes id parameter`() = runBlocking {
+        enqueueJson("""{"subsonic-response":{"status":"ok","version":"1.16.1","id":"5432","name":"AC/DC","albumCount":0}}""")
+
+        val result = client.getArtist("5432")
+
+        assertEquals("AC/DC", result.name)
+        val request = server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull(request)
+        assertEquals("/rest/getArtist", request!!.requestUrl!!.encodedPath)
+        assertEquals("5432", request.requestUrl!!.queryParameter("id"))
+    }
+}

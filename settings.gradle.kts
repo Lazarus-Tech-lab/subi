@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "subi"
 include(":app")
- 
+include(":subsonic-api")
