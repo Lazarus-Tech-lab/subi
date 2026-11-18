@@ -60,11 +60,24 @@ class SubsonicCoverArtFetcher(
         )
     }
 
-    /** Строит URL с query-параметрами авторизации поверх полученного URI. */
+    /**
+     * Строит URL с query-параметрами авторизации поверх полученного URI.
+     *
+     * Если URI уже подписан (содержит `u`/`t` — так приходят URL из
+     * `SubsonicClient.coverArtUrl`/`url`), авторизация не добавляется:
+     * иначе сервер получил бы дубли параметров.
+     */
     private fun authenticatedUrl(uri: Uri, session: StoredSession): String {
+        val existing = uri.query.orEmpty()
+        val alreadySigned = existing.contains("u=") && existing.contains("t=")
+        if (alreadySigned) return uri.toString()
+
         val salt = AuthSigner.newSalt()
         val query = buildString {
-            uri.query?.let { if (it.isNotBlank()) { append(it); append('&') } }
+            if (existing.isNotBlank()) {
+                append(existing)
+                append('&')
+            }
             append("u=").append(URLEncoder.encode(session.username, "UTF-8"))
             append("&t=").append(AuthSigner.token(session.password, salt))
             append("&s=").append(salt)

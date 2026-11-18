@@ -62,7 +62,8 @@ private const val COVER_ART_SIZE = 300
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     onAlbumClick: (Album) -> Unit = {},
-    onSongClick: (Song) -> Unit = {},
+    // По умолчанию тап по треку запускает очередь из результатов поиска
+    onSongClick: (Song) -> Unit = { viewModel.playSong(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -271,6 +272,7 @@ private fun SearchResultsView(
                         title = artist.name,
                         subtitle = stringResource(R.string.search_artist),
                         onClick = {},
+                        artworkModel = getCoverArt(artist.coverArt, COVER_ART_SIZE),
                     )
                 }
             }

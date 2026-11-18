@@ -1,0 +1,404 @@
+package ru.lazarus.subi.feature.favorites
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackArt
+import ru.lazarus.subi.subsonic.Album
+import ru.lazarus.subi.subsonic.Artist
+import ru.lazarus.subi.subsonic.Song
+
+/** Размер обложки (`getCoverArt?size=`) на экране избранного. */
+private const val COVER_ART_SIZE = 300
+
+/**
+ * Экран «Избранное» — то, что открывает таб «Библиотека»
+ * (docs/UX.md §5, docs/PLAN.md Фаза 4).
+ *
+ * Секции: понравившиеся треки (тап — воспроизведение с этого трека),
+ * альбомы и артисты. У каждого элемента — «звезда» для снятия с
+ * избранного.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FavoritesScreen(
+    viewModel: FavoritesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.favorites_title)) },
+                actions = {
+                    IconButton(onClick = viewModel::refresh) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.home_refresh),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            when {
+                state.loading -> CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
+                state.error != null -> ErrorState(
+                    message = state.error ?: "",
+                    onRetry = viewModel::refresh,
+                )
+
+                state.isEmpty -> EmptyState()
+
+                else -> FavoritesContent(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+
+private fun FavoritesContent(
+    state: FavoritesUiState,
+    viewModel: FavoritesViewModel,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // ─── Понравившиеся треки ───────────────────────────────────────
+        if (state.songs.isNotEmpty()) {
+            item {
+                SectionTitle(stringResource(R.string.favorites_songs))
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { viewModel.playSongs(0) }) {
+                        Icon(
+                            imageVector = Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.favorites_play))
+                    }
+                    FilledTonalButton(onClick = viewModel::shuffleSongs) {
+                        Icon(
+                            imageVector = Icons.Filled.Shuffle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.favorites_shuffle))
+                    }
+                }
+            }
+            itemsIndexed(state.songs, key = { _, song -> "song_${song.id}" }) { index, song ->
+                SongRow(
+                    song = song,
+                    artworkUrl = viewModel.coverArtUrl(song.coverArt, COVER_ART_SIZE),
+                    onClick = { viewModel.playSongs(index) },
+                    onUnstar = { viewModel.unstarSong(song) },
+                )
+            }
+        }
+
+        // ─── Понравившиеся альбомы ─────────────────────────────────────
+        if (state.albums.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                SectionTitle(stringResource(R.string.favorites_albums))
+            }
+            itemsIndexed(state.albums, key = { _, album -> "album_${album.id}" }) { _, album ->
+                AlbumRow(
+                    album = album,
+                    artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
+                    onUnstar = { viewModel.unstarAlbum(album) },
+                )
+            }
+        }
+
+        // ─── Понравившиеся артисты ─────────────────────────────────────
+        if (state.artists.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                SectionTitle(stringResource(R.string.favorites_artists))
+            }
+            itemsIndexed(state.artists, key = { _, artist -> "artist_${artist.id}" }) { _, artist ->
+                ArtistRow(
+                    artist = artist,
+                    artworkUrl = viewModel.coverArtUrl(artist.coverArt, COVER_ART_SIZE)
+                        ?: artist.artistImageUrl,
+                    onUnstar = { viewModel.unstarArtist(artist) },
+                )
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun SongRow(
+    song: Song,
+    artworkUrl: String?,
+    onClick: () -> Unit,
+    onUnstar: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackArt(
+            model = artworkUrl,
+            contentDescription = song.title,
+            modifier = Modifier.size(48.dp),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        ) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artist ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        UnstarButton(onUnstar)
+    }
+}
+
+@Composable
+private fun AlbumRow(
+    album: Album,
+    artworkUrl: String?,
+    onUnstar: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumArt(
+            model = artworkUrl,
+            contentDescription = album.name,
+            modifier = Modifier.size(48.dp),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        ) {
+            Text(
+                text = album.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = album.artist ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        UnstarButton(onUnstar)
+    }
+}
+
+@Composable
+private fun ArtistRow(
+    artist: Artist,
+    artworkUrl: String?,
+    onUnstar: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (artworkUrl != null) {
+            AlbumArt(
+                model = artworkUrl,
+                contentDescription = artist.name,
+                cornerRadius = 24.dp,
+                modifier = Modifier.size(48.dp),
+            )
+        } else {
+            // Фолбэк: круглая плашка с иконкой
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = artist.name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        )
+        UnstarButton(onUnstar)
+    }
+}
+
+@Composable
+private fun UnstarButton(onUnstar: () -> Unit) {
+    IconButton(onClick = onUnstar) {
+        Icon(
+            imageVector = Icons.Filled.Favorite,
+            contentDescription = stringResource(R.string.favorites_remove),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun EmptyState(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.FavoriteBorder,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+        )
+        Text(
+            text = stringResource(R.string.favorites_empty),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = stringResource(R.string.favorites_empty_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun ErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = message.ifBlank { stringResource(R.string.error_generic) },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}

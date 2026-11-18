@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.net.URLEncoder
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -13,9 +12,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.data.session.SessionStore
-import ru.lazarus.subi.subsonic.AuthSigner
-import ru.lazarus.subi.subsonic.SubsonicClient
+import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.service.PlayerController
+import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
 
 /** Тег логов экрана поиска. */
@@ -57,7 +57,8 @@ sealed interface SearchError {
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val sessionStore: SessionStore,
+    private val clientFactory: SubsonicClientFactory,
+    private val playerController: PlayerController,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -81,35 +82,14 @@ class SearchViewModel @Inject constructor(
 
         _state.update { it.copy(loading = true, error = null, result = null) }
 
-        Log.d(TAG, "Поиск: запрос «${current.query.trim()}»")
+        Log.d(TAG, "Поиск: запрос «$query»")
 
         searchJob = viewModelScope.launch {
-            val session = sessionStore.get()
-            if (session == null) {
+            val client = clientFactory.get()
+            if (client == null) {
                 _state.update { it.copy(loading = false, error = SearchError.Unknown("Сессия не найдена")) }
                 return@launch
             }
-
-            val client = SubsonicClient(
-                baseUrl = session.serverUrl,
-                user = session.username,
-                password = session.password,
-                clientName = "subi",
-            )
-
-            // Полный URL запроса (base + endpoint + auth-параметры + query) и тело запроса
-            val salt = AuthSigner.newSalt()
-            val fullUrl = "${session.serverUrl.trimEnd('/')}/rest/search3" +
-                "?u=${URLEncoder.encode(session.username, "UTF-8")}" +
-                "&t=${AuthSigner.token(session.password, salt)}" +
-                "&s=${URLEncoder.encode(salt, "UTF-8")}" +
-                "&v=${AuthSigner.API_VERSION}" +
-                "&c=${AuthSigner.CLIENT_NAME}" +
-                "&f=json" +
-                "&query=${URLEncoder.encode(query, "UTF-8")}" +
-                "&artistCount=50&albumCount=50&songCount=50"
-            Log.d(TAG, "Поиск: полный URL → $fullUrl")
-            Log.d(TAG, "Поиск: тело запроса → GET, тело запроса пустое")
 
             try {
                 val response = client.search3(
@@ -178,12 +158,25 @@ class SearchViewModel @Inject constructor(
      * сущности (альбом/трек). `null`, если идентификатор обложки отсутствует —
      * UI покажет фолбэк (иконку) вместо картинки.
      */
-    fun coverArtModel(coverArtId: String?, size: Int? = null): Any? {
-        val session = sessionStore.get() ?: return null
-        return SubsonicClient(
-            baseUrl = session.serverUrl,
-            user = session.username,
-            password = session.password,
-        ).coverArtUrl(coverArtId, size)
+    fun coverArtModel(coverArtId: String?, size: Int? = null): Any? =
+        clientFactory.coverArtUrl(coverArtId, size)
+
+    /**
+     * Воспроизвести список найденных треков, начиная с нажатого (docs/UX.md §3).
+     *
+     * Очередь — все песни текущего результата: так после трека по колечку
+     * играет следующий из выдачи, а не случайный трек каталога.
+     */
+    fun playSongs(startIndex: Int) {
+        val songs = (state.value.result as? SearchResult.Success)?.songs ?: return
+        if (songs.isEmpty() || startIndex !in songs.indices) return
+        playerController.play(songs.map { it.toPlaybackTrack() }, startIndex)
+    }
+
+    /** Воспроизвести очередь из результатов поиска, начиная с трека [song]. */
+    fun playSong(song: Song) {
+        val songs = (state.value.result as? SearchResult.Success)?.songs ?: return
+        val index = songs.indexOfFirst { it.id == song.id }
+        if (index >= 0) playSongs(index)
     }
 }

@@ -1,0 +1,368 @@
+package ru.lazarus.subi.service
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.session.MediaController.Listener as ControllerListener
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.PlaybackTrack
+import ru.lazarus.subi.domain.model.PlayerState
+import ru.lazarus.subi.domain.model.RepeatMode
+
+/** Период обновления позиции в UI (мс). */
+private const val TICK_INTERVAL_MS = 500L
+
+/** Размер обложки в MediaItem (px) — для нотификации и экрана плеера. */
+private const val ARTWORK_SIZE = 600
+
+/**
+ * Контроллер плеера: единственная точка управления воспроизведением
+ * (docs/ARCHITECTURE.md §4.2, docs/UX.md §1.2–1.4).
+ *
+ * Оборачивает `MediaController` Media3 и живёт столько же, сколько
+ * процесс (Hilt `@Singleton`): очередь и состояние переживают переходы
+ * между экранами. Состояние отдаётся наружу одним потоком [state];
+ * мини-плеер, полноэкранный плеер, очередь и нотификация — только
+ * подписчики.
+ *
+ * Всё взаимодействие с `MediaController` происходит на главном потоке
+ * (диспетчер корутины [scope]), как того требует Media3.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+@Singleton
+class PlayerController @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val clientFactory: SubsonicClientFactory,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _state = MutableStateFlow(PlayerState())
+    /** Глобальное состояние плеера (docs/ARCHITECTURE.md §4.2). */
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private val connectMutex = Mutex()
+    private var controller: MediaController? = null
+
+    /**
+     * Очередь в порядке timeline'а Media3. Индексы UI ([PlayerState.items],
+     * [PlayerState.currentIndex]) всегда соответствуют индексам контроллера.
+     */
+    private var tracks: List<PlaybackTrack> = emptyList()
+
+    private var tickerJob: Job? = null
+
+    /** id трека, по которому уже отправлен scrobble-подтверждение. */
+    private var scrobbledForId: String? = null
+
+    // ─── Подключение ────────────────────────────────────────────────────────
+
+    /**
+     * Подключиться к [PlaybackService] (неблокирующе, из [PlayerViewModel]).
+     *
+     * Вызывается при старте UI: если сервис уже играет (например, процесс
+     * приложения пересоздан), состояние восстановится из него.
+     */
+    fun connect() {
+        scope.launch {
+            runCatching { obtainController() }
+        }
+    }
+
+    private suspend fun obtainController(): MediaController {
+        controller?.let { return it }
+        return connectMutex.withLock {
+            controller?.let { return@withLock it }
+
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val future = MediaController.Builder(context, token)
+                .setListener(controllerListener)
+                .buildAsync()
+            val connected = suspendCancellableCoroutine<MediaController> { cont ->
+                future.addListener(
+                    {
+                        try {
+                            if (cont.isActive) cont.resume(future.get())
+                        } catch (e: Exception) {
+                            if (cont.isActive) cont.resumeWithException(e)
+                        }
+                    },
+                    ContextCompat.getMainExecutor(context),
+                )
+                // Отмена до завершения — не оставляем сервис повисшим
+                cont.invokeOnCancellation { MediaController.releaseFuture(future) }
+            }
+            connected.addListener(playerListener)
+            controller = connected
+            _state.update { it.copy(connected = true) }
+            startTicker()
+            syncFrom(connected)
+            connected
+        }
+    }
+
+    // ─── Основные команды ───────────────────────────────────────────────────
+
+    /**
+     * Запустить воспроизведение новой очереди с трека [startIndex].
+     *
+     * @param newTracks очередь в порядке воспроизведения
+     * @param startIndex индекс трека, с которого начать
+     */
+    fun play(newTracks: List<PlaybackTrack>, startIndex: Int = 0) {
+        if (newTracks.isEmpty()) return
+        scope.launch {
+            val player = obtainController()
+            tracks = newTracks
+            val items = newTracks.map(::toMediaItem)
+            val index = startIndex.coerceIn(0, items.lastIndex)
+            scrobbledForId = null
+            player.setMediaItems(items, index, 0)
+            player.prepare()
+            player.play()
+            syncFrom(player)
+        }
+    }
+
+    fun togglePlayPause() = withController { it.playWhenReady = !it.playWhenReady }
+
+    fun next() = withController { player ->
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+    }
+
+    fun previous() = withController { player ->
+        if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+    }
+
+    /** Перемотка в позицию (мс) — ползунок полноэкранного плеера. */
+    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs.coerceAtLeast(0)) }
+
+    /** Перейти к треку очереди по индексу (тап в экране очереди). */
+    fun jumpTo(index: Int) = withController { it.seekTo(index, 0) }
+
+    fun setShuffle(enabled: Boolean) = withController { it.shuffleModeEnabled = enabled }
+
+    /** Циклическое переключение повтора: выкл → весь список → один трек. */
+    fun cycleRepeat() = withController { player ->
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    /** Убрать трек из очереди (свайп в экране очереди). */
+    fun removeAt(index: Int) = withController { player ->
+        if (index in 0 until player.mediaItemCount) {
+            player.removeMediaItem(index)
+            tracks = tracks.filterIndexed { i, _ -> i != index }
+            syncFrom(player)
+        }
+    }
+
+    /**
+     * Вернуть удалённый трек на прежнюю позицию (отмена в snackbar,
+     * docs/UX.md §1.4).
+     */
+    fun insertAt(index: Int, track: PlaybackTrack) = withController { player ->
+        val position = index.coerceIn(0, player.mediaItemCount)
+        player.addMediaItem(position, toMediaItem(track))
+        tracks = tracks.toMutableList().apply { add(position.coerceIn(0, size), track) }
+        syncFrom(player)
+    }
+
+    /** Очистить очередь. */
+    fun clear() = withController { player ->
+        player.stop()
+        player.clearMediaItems()
+        tracks = emptyList()
+        scrobbledForId = null
+        syncFrom(player)
+    }
+
+    /**
+     * Поставить/снять «звезду» с текущего трека (docs/UX.md §1.3).
+     *
+     * Запрос идёт на сервер, затем локальное состояние обновляется —
+     * UI сразу реагирует, ошибку пока логируем.
+     */
+    fun toggleFavorite() {
+        val current = _state.value.current ?: return
+        val starred = current.starred
+        scope.launch(Dispatchers.IO) {
+            val client = clientFactory.get() ?: return@launch
+            try {
+                if (starred) {
+                    client.unstar(ids = listOf(current.id))
+                } else {
+                    client.star(ids = listOf(current.id))
+                }
+                tracks = tracks.map { if (it.id == current.id) it.copy(starred = !starred) else it }
+                _state.update { it.copy(items = tracks) }
+            } catch (e: Exception) {
+                // Не роняем плеер: звезда вернётся при следующем обновлении
+                android.util.Log.w(TAG, "Не удалось изменить избранное: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Подписанный URL обложки для Coil — для очереди и других мест,
+     * где нужна картинка по `coverArt`-идентификатору.
+     *
+     * @return `null`, если обложки или сессии нет.
+     */
+    fun artworkUrl(coverArtId: String?): String? = clientFactory.coverArtUrl(coverArtId, ARTWORK_SIZE)
+
+    // ─── Внутреннее ─────────────────────────────────────────────────────────
+
+    /** Выполнить команду, подключившись к сервису при необходимости. */
+    private fun withController(block: (MediaController) -> Unit) {
+        scope.launch {
+            runCatching { block(obtainController()) }
+        }
+    }
+
+    private fun toMediaItem(track: PlaybackTrack): MediaItem = MediaItem.Builder()
+        .setMediaId(track.id)
+        .setUri(clientFactory.streamUrl(track.id))
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+                .setAlbumTitle(track.album)
+                .setArtworkUri(clientFactory.coverArtUrl(track.coverArt, ARTWORK_SIZE)?.let(android.net.Uri::parse))
+                .build(),
+        )
+        .build()
+
+    /** Скопировать состояние контроллера в [PlayerState]. */
+    private fun syncFrom(player: Player) {
+        val index = player.currentMediaItemIndex
+        val duration = player.duration
+            .takeIf { it != C.TIME_UNSET && it > 0 }
+            ?: tracks.getOrNull(index)?.durationSec?.times(1000L)
+            ?: -1L
+
+        _state.update {
+            it.copy(
+                items = tracks,
+                currentIndex = index,
+                isPlaying = player.isPlaying,
+                positionMs = player.currentPosition.coerceAtLeast(0),
+                durationMs = duration,
+                shuffle = player.shuffleModeEnabled,
+                repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                    Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                    else -> RepeatMode.OFF
+                },
+                connected = true,
+                currentArtwork = player.currentMediaItem?.mediaMetadata?.artworkUri?.toString(),
+            )
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            syncFrom(player)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Сменился трек: новый «сейчас играет» + сброс отметки scrobble
+            scrobbledForId = null
+            val id = mediaItem?.mediaId ?: return
+            if (controller?.playWhenReady == true) {
+                scrobble(id, submission = false)
+            }
+        }
+    }
+
+    private val controllerListener = object : ControllerListener {
+        override fun onDisconnected(controller: MediaController) {
+            if (this@PlayerController.controller === controller) {
+                this@PlayerController.controller = null
+                tickerJob?.cancel()
+                tickerJob = null
+                _state.update { it.copy(connected = false) }
+            }
+        }
+    }
+
+    /**
+     * Тикер позиции: обновляет прогресс для UI и шлёт scrobble
+     * на 50% трека (docs/UX.md §1.3, docs/subsonic-api.md — scrobble).
+     */
+    private fun startTicker() {
+        if (tickerJob?.isActive == true) return
+        tickerJob = scope.launch {
+            while (isActive) {
+                val player = controller ?: break
+                if (player.isPlaying) {
+                    val position = player.currentPosition
+                    val duration = player.duration
+                        .takeIf { it != C.TIME_UNSET && it > 0 }
+                        ?: tracks.getOrNull(player.currentMediaItemIndex)?.durationSec?.times(1000L)
+                        ?: -1L
+                    _state.update { it.copy(positionMs = position.coerceAtLeast(0), durationMs = duration) }
+
+                    val id = player.currentMediaItem?.mediaId
+                    if (id != null && scrobbledForId != id &&
+                        duration > 0 && position * 2 >= duration
+                    ) {
+                        scrobbledForId = id
+                        scrobble(id, submission = true)
+                    }
+                }
+                delay(TICK_INTERVAL_MS)
+            }
+        }
+    }
+
+    /**
+     * Отправить скроббл на сервер (fire-and-forget).
+     *
+     * @param submission `false` — «сейчас играет», `true` — подтверждение
+     *   прослушивания (половина трека).
+     */
+    private fun scrobble(id: String, submission: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            val client = clientFactory.get() ?: return@launch
+            try {
+                client.scrobble(ids = listOf(id), submission = submission)
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "Scrobble ($submission) не отправлен: ${e.message}")
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "SubiPlayer"
+    }
+}

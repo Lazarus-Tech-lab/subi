@@ -1,7 +1,16 @@
 package ru.lazarus.subi.core.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -24,18 +33,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.MiniPlayer
+import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
 import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.library.LibraryScreen
+import ru.lazarus.subi.feature.player.PlayerScreen
+import ru.lazarus.subi.feature.player.PlayerViewModel
+import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 
 /** Спецификация нижнего таба (см. docs/UX.md §1.1). */
@@ -53,8 +70,9 @@ private val tabs = listOf(
 )
 
 /**
- * Корневой каркас приложения: нижняя навигация (4 пункта), стек каждого таба
- * и лист «Создать». Плеер/мини-плеер подключаются в Фазе 3.
+ * Корневой каркас приложения: нижняя навигация, мини-плеер над ней,
+ * оверлеи полноэкранного плеера и очереди поверх Scaffold
+ * (docs/UX.md §1.1–1.4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,52 +82,134 @@ fun SubiRoot() {
     val currentRoute = backStackEntry?.destination?.route
     var createSheetVisible by remember { mutableStateOf(false) }
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                tabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = stringResource(tab.labelRes),
-                            )
-                        },
-                    )
-                }
-                // 4-й пункт — не таб, а лист «Создать» (как у Wavio)
-                NavigationBarItem(
-                    selected = false,
-                    onClick = { createSheetVisible = true },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.tab_create),
+    val playerViewModel: PlayerViewModel = hiltViewModel()
+    val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+
+    // Полноэкранный плеер / очередь — оверлеи поверх всего (docs/UX.md §1.3)
+    var playerOpen by remember { mutableStateOf(false) }
+    var queueOpen by remember { mutableStateOf(false) }
+    // Мини-плеер скрыт свайпом вниз — остаётся бейдж восстановления
+    var miniHidden by remember { mutableStateOf(false) }
+
+    // Смена трека возвращает скрытый мини-плеер (docs/UX.md §1.2)
+    val currentTrackId = playerState.current?.id
+    androidx.compose.runtime.LaunchedEffect(currentTrackId) {
+        if (currentTrackId != null) miniHidden = false
+    }
+
+    // Системная «назад»: очередь → плеер → мини-плеер (не останавливаем)
+    BackHandler(enabled = queueOpen) { queueOpen = false }
+    BackHandler(enabled = playerOpen && !queueOpen) { playerOpen = false }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
+                Column {
+                    // Мини-плеер над навигацией (docs/UX.md §1.2)
+                    AnimatedVisibility(
+                        visible = playerState.hasQueue && !miniHidden && !playerOpen,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                    ) {
+                        MiniPlayer(
+                            state = playerState,
+                            onOpen = { playerOpen = true },
+                            onHide = { miniHidden = true },
+                            onNext = playerViewModel::next,
+                            onPrev = playerViewModel::previous,
+                            onTogglePlayPause = playerViewModel::togglePlayPause,
+                            onToggleFavorite = playerViewModel::toggleFavorite,
                         )
-                    },
+                    }
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                            )
+                        }
+                        // 4-й пункт — не таб, а лист «Создать» (как у Wavio)
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = { createSheetVisible = true },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.tab_create),
+                                )
+                            },
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                modifier = Modifier.padding(innerPadding),
+            ) {
+                composable(Routes.HOME) { HomeScreen() }
+                composable(Routes.SEARCH) { SearchScreen() }
+                composable(Routes.LIBRARY) { LibraryScreen() }
+            }
+        }
+
+        // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
+        if (playerState.hasQueue && miniHidden && !playerOpen) {
+            MiniPlayerRestoreBadge(
+                onClick = { miniHidden = false },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 16.dp),
+            )
+        }
+
+        // Полноэкранный плеер (docs/UX.md §1.3)
+        AnimatedVisibility(
+            visible = playerOpen && playerState.hasQueue,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            if (queueOpen) {
+                QueueScreen(
+                    state = playerState,
+                    artworkUrl = { track -> playerViewModel.artworkUrl(track.coverArt) },
+                    onClose = { queueOpen = false },
+                    onJumpTo = playerViewModel::jumpTo,
+                    onRemoveAt = playerViewModel::removeAt,
+                    onInsertAt = playerViewModel::insertAt,
+                    onClear = playerViewModel::clear,
+                )
+            } else {
+                PlayerScreen(
+                    state = playerState,
+                    onClose = { playerOpen = false },
+                    onOpenQueue = { queueOpen = true },
+                    onTogglePlayPause = playerViewModel::togglePlayPause,
+                    onNext = playerViewModel::next,
+                    onPrevious = playerViewModel::previous,
+                    onSeek = playerViewModel::seekTo,
+                    onSetShuffle = playerViewModel::setShuffle,
+                    onCycleRepeat = playerViewModel::cycleRepeat,
+                    onToggleFavorite = playerViewModel::toggleFavorite,
                 )
             }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(innerPadding),
-        ) {
-            composable(Routes.HOME) { HomeScreen() }
-            composable(Routes.SEARCH) { SearchScreen() }
-            composable(Routes.LIBRARY) { LibraryScreen() }
         }
     }
 

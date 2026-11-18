@@ -58,6 +58,7 @@ internal fun <T> parseEnvelope(json: Json, body: String, type: Type): T {
 private fun resultsElement(response: JsonObject): JsonElement = when {
     response.containsKey("searchResult2") -> response["searchResult2"] ?: response
     response.containsKey("searchResult3") -> response["searchResult3"] ?: response
+    response.containsKey("starred2") -> response["starred2"] ?: response
     else -> response
 }
 

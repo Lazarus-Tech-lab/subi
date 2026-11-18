@@ -56,4 +56,62 @@
     <string name="search_empty">Начните вводить для поиска</string>
     <string name="search_no_results">По вашему запросу ничего не нашлось</string>
     <string name="retry">Повторить</string>
+
+    <!-- История поиска -->
+    <string name="search_history_title">История поиска</string>
+    <string name="search_history_clear_all">Очистить историю</string>
+    <string name="remove_from_history">Удалить из истории</string>
+
+    <!-- Главная (Home) -->
+    <string name="home_all">Все</string>
+    <string name="home_recently_played">Недавно прослушанные</string>
+    <string name="home_recently_added">Недавно добавленные</string>
+    <string name="home_most_played">Самые прослушиваемые</string>
+    <string name="home_top_songs">Популярные треки</string>
+    <string name="home_playlists">Плейлисты</string>
+    <string name="home_random_songs">Случайные треки</string>
+    <string name="home_starred">Избранное</string>
+    <string name="home_refresh">Обновить</string>
+    <string name="home_songs_count">%d треков</string>
+    <string name="home_duration_formatted">%s</string>
+
+    <!-- Мини-плеер (docs/UX.md §1.2) -->
+    <string name="mini_player_unknown_artist">Неизвестный исполнитель</string>
+    <string name="mini_player_restore">Вернуть мини-плеер</string>
+
+    <!-- Полноэкранный плеер (docs/UX.md §1.3) -->
+    <string name="player_now_playing">Сейчас играет</string>
+    <string name="player_collapse">Свернуть плеер</string>
+    <string name="player_queue">Очередь</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_pause">Пауза</string>
+    <string name="player_next">Следующий трек</string>
+    <string name="player_previous">Предыдущий трек</string>
+    <string name="player_shuffle">Перемешать</string>
+    <string name="player_shuffle_on">Перемешано</string>
+    <string name="player_repeat_off">Повтор выключен</string>
+    <string name="player_repeat_all">Повтор всего списка</string>
+    <string name="player_repeat_one">Повтор одного трека</string>
+    <string name="player_add_favorite">В избранное</string>
+    <string name="player_remove_favorite">Убрать из избранного</string>
+    <string name="player_empty_queue">Очередь пуста</string>
+
+    <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
+    <string name="queue_empty">Очередь пуста</string>
+    <string name="queue_clear">Очистить</string>
+    <string name="queue_undo">Отменить</string>
+    <string name="queue_removed">удалён из очереди</string>
+    <string name="queue_remove">Убрать из очереди</string>
+    <string name="queue_playing">Сейчас играет</string>
+
+    <!-- Избранное (docs/UX.md §5) -->
+    <string name="favorites_title">Избранное</string>
+    <string name="favorites_songs">Понравившиеся треки</string>
+    <string name="favorites_albums">Понравившиеся альбомы</string>
+    <string name="favorites_artists">Понравившиеся артисты</string>
+    <string name="favorites_play">Играть</string>
+    <string name="favorites_shuffle">Перемешать</string>
+    <string name="favorites_remove">Убрать из избранного</string>
+    <string name="favorites_empty">Здесь пока пусто</string>
+    <string name="favorites_empty_hint">Отмечайте треки, альбомы и артистов звездой — они появятся здесь</string>
 </resources>
