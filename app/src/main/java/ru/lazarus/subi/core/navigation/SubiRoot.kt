@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
@@ -228,6 +230,11 @@ fun SubiRoot() {
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
+                // Простой горизонтальный сдвиг вместо масштабирования «вдаль»
+                enterTransition = { slideInHorizontally(initialOffsetX = { it }) },
+                exitTransition = { slideOutHorizontally(targetOffsetX = { -it / 3 }) },
+                popEnterTransition = { slideInHorizontally(initialOffsetX = { -it / 3 }) },
+                popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) },
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
