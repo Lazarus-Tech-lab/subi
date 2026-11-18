@@ -75,12 +75,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import ru.lazarus.subi.R
 import java.util.Locale
 
 /** Порог свайпа вниз, закрывающего плеер (px). */
@@ -307,10 +305,7 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.End,
             ) {
                 IconButton(onClick = onQueueClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.app_icon),
-                        contentDescription = "Очередь",
-                    )
+                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Очередь")
                 }
             }
         }
