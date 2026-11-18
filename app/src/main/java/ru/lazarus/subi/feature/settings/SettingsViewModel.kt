@@ -7,14 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.prefs.AppSettings
 import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.prefs.ThemeMode
+import ru.lazarus.subi.service.FavoriteCacheService
 import javax.inject.Inject
 
 /** Настройки приложения (docs/PLAN.md, фаза 5). */
@@ -27,13 +30,20 @@ class SettingsViewModel @Inject constructor(
     val settings: StateFlow<AppSettings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    /** Ошибка выбора папки (например, нельзя закрепить доступ SAF). */
+    private val _folderError = MutableStateFlow<String?>(null)
+    val folderError: StateFlow<String?> = _folderError.asStateFlow()
+
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsStore.setThemeMode(mode) }
 
     fun setDynamicColor(enabled: Boolean) =
         viewModelScope.launch { settingsStore.setDynamicColor(enabled) }
 
-    fun setAutoCacheFavorites(enabled: Boolean) =
-        viewModelScope.launch { settingsStore.setAutoCacheFavorites(enabled) }
+    fun setAutoCacheFavorites(enabled: Boolean) = viewModelScope.launch {
+        settingsStore.setAutoCacheFavorites(enabled)
+        // Включаем сразу, не дожидаясь повторного открытия Избранного
+        if (enabled) FavoriteCacheService.start(context)
+    }
 
     fun useAppCache() = viewModelScope.launch {
         settingsStore.setCacheLocation(CacheLocation.APP)
@@ -42,7 +52,19 @@ class SettingsViewModel @Inject constructor(
     /** Выбрана папка через SAF — запоминаем доступ к ней на устройстве. */
     fun useCustomCache(uri: Uri) = viewModelScope.launch {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+        val persisted = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        }
+        if (persisted.isFailure) {
+            _folderError.value = "Не удалось закрепить доступ к папке — использую папку приложения"
+            settingsStore.setCacheLocation(CacheLocation.APP)
+            return@launch
+        }
+        _folderError.value = null
         settingsStore.setCacheLocation(CacheLocation.CUSTOM, uri.toString())
+    }
+
+    fun dismissFolderError() {
+        _folderError.value = null
     }
 }

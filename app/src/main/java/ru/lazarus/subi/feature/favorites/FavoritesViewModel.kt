@@ -1,9 +1,11 @@
 package ru.lazarus.subi.feature.favorites
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import kotlinx.coroutines.flow.collectLatest
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
@@ -61,6 +64,7 @@ data class FavoritesUiState(
  */
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val settingsStore: SettingsStore,
@@ -108,12 +112,9 @@ class FavoritesViewModel @Inject constructor(
                     )
                 }
 
-                // Авто-кэш избранного (настройка) — в фоне, без блокировки UI
+                // Авто-кэш избранного (настройка) — отдельный сервис с уведомлением
                 if (settingsStore.settings.first().autoCacheFavorites) {
-                    viewModelScope.launch {
-                        starred.song.map { it.toPlaybackTrack() }
-                            .forEach { musicCache.ensureCached(it) }
-                    }
+                    FavoriteCacheService.start(context)
                 }
             } catch (e: CancellationException) {
                 throw e

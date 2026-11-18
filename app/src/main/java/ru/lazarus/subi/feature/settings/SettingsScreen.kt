@@ -44,6 +44,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val folderError by viewModel.folderError.collectAsStateWithLifecycle()
     val treeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? -> if (uri != null) viewModel.useCustomCache(uri) }
@@ -111,6 +112,14 @@ fun SettingsScreen(
                 modifier = Modifier.padding(start = 48.dp, top = 8.dp),
             ) {
                 Text("Выбрать папку")
+            }
+            if (folderError != null) {
+                Text(
+                    text = folderError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 48.dp, top = 4.dp),
+                )
             }
 
             Spacer(Modifier.height(16.dp))

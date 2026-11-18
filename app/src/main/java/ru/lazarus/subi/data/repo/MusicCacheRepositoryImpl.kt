@@ -67,21 +67,33 @@ class MusicCacheRepositoryImpl @Inject constructor(
         val openOutput: () -> OutputStream
         val partialName: String
 
-        when (settings.cacheLocation) {
-            CacheLocation.APP -> {
+        // Выбранная папка SAF может потерять разрешение (перезагрузка, сброс
+        // настроек) — тогда пишем в папку приложения, а не падаем.
+        val customUri = settings.customCacheUri
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val useCustom = settings.cacheLocation == CacheLocation.CUSTOM && customUri != null &&
+            context.contentResolver.persistedUriPermissions.any {
+                it.uri == customUri && it.isWritePermission
+            }
+
+        when {
+            !useCustom -> {
                 val file = File(downloadDir, name)
                 target = file.absolutePath
                 partialName = "$name.part"
                 openOutput = { File(downloadDir, partialName).outputStream() }
             }
 
-            CacheLocation.CUSTOM -> {
-                val treeUri = settings.customCacheUri
-                    ?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                    ?: error("Папка для кэша не выбрана")
+            else -> {
+                val treeUri = customUri!!
                 val resolver = context.contentResolver
+                // createDocument ждёт document URI, а не tree URI
+                val dirUri = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    DocumentsContract.getTreeDocumentId(treeUri),
+                )
                 val partial = DocumentsContract.createDocument(
-                    resolver, treeUri, "application/octet-stream", "$name.part",
+                    resolver, dirUri, "application/octet-stream", "$name.part",
                 ) ?: error("Не удалось создать файл в выбранной папке")
                 target = partial.toString()
                 partialName = ""
@@ -102,10 +114,14 @@ class MusicCacheRepositoryImpl @Inject constructor(
         }
 
         // Для SAF переименовать无法通过 path: создаём итоговый документ и копируем
-        if (settings.cacheLocation == CacheLocation.CUSTOM) {
-            val treeUri = Uri.parse(settings.customCacheUri!!)
+        if (useCustom) {
+            val treeUri = customUri!!
             val resolver = context.contentResolver
-            val finalDoc = DocumentsContract.createDocument(resolver, treeUri, "audio/mpeg", name)
+            val dirUri = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri,
+                DocumentsContract.getTreeDocumentId(treeUri),
+            )
+            val finalDoc = DocumentsContract.createDocument(resolver, dirUri, "audio/mpeg", name)
                 ?: error("Не удалось сохранить трек в выбранной папке")
             resolver.openInputStream(Uri.parse(target))?.use { input ->
                 resolver.openOutputStream(finalDoc)?.use { output -> input.copyTo(output) }
