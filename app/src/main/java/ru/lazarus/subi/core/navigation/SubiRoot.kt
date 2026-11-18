@@ -46,14 +46,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import ru.lazarus.subi.R
-import ru.lazarus.subi.core.ui.MiniPlayer
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
+import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.library.LibraryScreen
-import ru.lazarus.subi.feature.player.PlayerScreen
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.search.SearchScreen
+import ru.lazarus.subi.ui.player.CoverImage
+import ru.lazarus.subi.ui.player.MiniPlayer
+import ru.lazarus.subi.ui.player.PlayerScreen
+import ru.lazarus.subi.ui.player.PlayerUiState
 
 /** Спецификация нижнего таба (см. docs/UX.md §1.1). */
 private data class TabSpec(
@@ -85,6 +88,20 @@ fun SubiRoot() {
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
 
+    // Состояние экрана плеера (domain -> UI) и обложка из MediaSession
+    val playerUiState = PlayerUiState(
+        title = playerState.current?.title
+            ?: stringResource(R.string.player_empty_queue),
+        artist = playerState.current?.artist ?: playerState.current?.album ?: "",
+        positionMs = playerState.positionMs,
+        durationMs = playerState.durationMs.coerceAtLeast(0L),
+        isPlaying = playerState.isPlaying,
+        isLiked = playerState.isFavorite,
+        shuffleEnabled = playerState.shuffle,
+        repeatEnabled = playerState.repeatMode != RepeatMode.OFF,
+    )
+    val currentCover: @Composable () -> Unit = { CoverImage(url = playerState.currentArtwork) }
+
     // Полноэкранный плеер / очередь — оверлеи поверх всего (docs/UX.md §1.3)
     var playerOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
@@ -105,55 +122,50 @@ fun SubiRoot() {
         Scaffold(
             bottomBar = {
                 Column {
-                    // Мини-плеер над навигацией (docs/UX.md §1.2)
-                    AnimatedVisibility(
-                        visible = playerState.hasQueue && !miniHidden && !playerOpen,
-                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-                    ) {
+                    // Мини-плеер внизу экрана — прямо над нижней навигацией (docs/UX.md §1.2)
+                    if (playerState.hasQueue && !miniHidden && !playerOpen) {
                         MiniPlayer(
-                            state = playerState,
-                            onOpen = { playerOpen = true },
-                            onHide = { miniHidden = true },
+                            state = playerUiState,
+                            onClick = { playerOpen = true },
+                            onPlayPause = playerViewModel::togglePlayPause,
                             onNext = playerViewModel::next,
-                            onPrev = playerViewModel::previous,
-                            onTogglePlayPause = playerViewModel::togglePlayPause,
-                            onToggleFavorite = playerViewModel::toggleFavorite,
+                            onHide = { miniHidden = true },
+                            cover = currentCover,
                         )
                     }
                     NavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                    )
-                                },
-                            )
-                        }
-                        // 4-й пункт — не таб, а лист «Создать» (как у Wavio)
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
                         NavigationBarItem(
-                            selected = false,
-                            onClick = { createSheetVisible = true },
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
                             icon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = stringResource(R.string.tab_create),
+                                    imageVector = tab.icon,
+                                    contentDescription = stringResource(tab.labelRes),
                                 )
                             },
                         )
+                    }
+                    // 4-й пункт — не таб, а лист «Создать» (как у Wavio)
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { createSheetVisible = true },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.tab_create),
+                            )
+                        },
+                    )
                     }
                 }
             },
@@ -198,16 +210,18 @@ fun SubiRoot() {
                 )
             } else {
                 PlayerScreen(
-                    state = playerState,
-                    onClose = { playerOpen = false },
-                    onOpenQueue = { queueOpen = true },
-                    onTogglePlayPause = playerViewModel::togglePlayPause,
+                    state = playerUiState,
+                    onCollapse = { playerOpen = false },
+                    onMoreClick = { queueOpen = true },
+                    onPlayPause = playerViewModel::togglePlayPause,
                     onNext = playerViewModel::next,
                     onPrevious = playerViewModel::previous,
                     onSeek = playerViewModel::seekTo,
-                    onSetShuffle = playerViewModel::setShuffle,
-                    onCycleRepeat = playerViewModel::cycleRepeat,
-                    onToggleFavorite = playerViewModel::toggleFavorite,
+                    onToggleShuffle = { playerViewModel.setShuffle(!playerState.shuffle) },
+                    onToggleRepeat = playerViewModel::cycleRepeat,
+                    onToggleLike = playerViewModel::toggleFavorite,
+                    onQueueClick = { queueOpen = true },
+                    cover = currentCover,
                 )
             }
         }
