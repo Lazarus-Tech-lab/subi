@@ -9,6 +9,12 @@ object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val ARTIST = "artist/{artistId}"
+    const val ALBUM = "album/{albumId}"
+    const val PLAYLIST = "playlist/{playlistId}"
+    const val SECTION = "section/{sectionType}"
 
     fun artist(artistId: String) = "artist/$artistId"
+    fun album(albumId: String) = "album/$albumId"
+    fun playlist(playlistId: String) = "playlist/$playlistId"
+    fun section(type: String) = "section/$type"
 }

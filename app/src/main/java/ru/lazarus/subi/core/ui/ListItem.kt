@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.lazarus.subi.domain.model.Playlist
 import ru.lazarus.subi.domain.model.Track
@@ -34,13 +35,17 @@ fun TrackListItem(
     onTrackClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
     artworkUrl: String? = null,
+    /** Сколько строк отводить названию (2 — для карусели случайных треков). */
+    maxLines: Int = 1,
+    /** Горизонтальный отступ строки. */
+    horizontalPadding: Dp = 16.dp,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(if (maxLines > 1) 72.dp else 56.dp)
             .clickable { onTrackClick(track) }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Обложка
@@ -61,7 +66,7 @@ fun TrackListItem(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             track.artist?.let { artist ->

@@ -10,10 +10,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
@@ -28,7 +32,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,9 +57,13 @@ import ru.lazarus.subi.R
 import ru.lazarus.subi.core.permission.RequestNotificationsPermission
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
 import ru.lazarus.subi.domain.model.RepeatMode
+import ru.lazarus.subi.feature.album.AlbumScreen
 import ru.lazarus.subi.feature.artist.ArtistScreen
 import ru.lazarus.subi.feature.home.HomeScreen
+import ru.lazarus.subi.feature.home.HomeViewModel
+import ru.lazarus.subi.feature.home.SectionListScreen
 import ru.lazarus.subi.feature.library.LibraryScreen
+import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.search.SearchScreen
@@ -97,6 +107,9 @@ fun SubiRoot() {
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
     val cachedIds by playerViewModel.cachedIds.collectAsStateWithLifecycle()
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val serverStatusViewModel: ServerStatusViewModel = hiltViewModel()
+    val serverStatus by serverStatusViewModel.state.collectAsStateWithLifecycle()
 
     // Состояние экрана плеера (domain -> UI) и обложка из MediaSession
     val playerUiState = PlayerUiState(
@@ -130,6 +143,36 @@ fun SubiRoot() {
     BackHandler(enabled = playerOpen && !queueOpen) { playerOpen = false }
 
     Box(Modifier.fillMaxSize()) {
+        // Проверка сервера при входе (docs/UX.md §6.2)
+        if (serverStatus.available == false) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding(),
+                        start = 16.dp,
+                        end = 16.dp,
+                    ),
+                color = MaterialTheme.colorScheme.errorContainer,
+                shadowElevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Сервер недоступен",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = serverStatusViewModel::check) {
+                        Text("Повторить", color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+            }
+        }
+
         Scaffold(
             bottomBar = {
                 Column {
@@ -186,10 +229,26 @@ fun SubiRoot() {
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
             ) {
-                composable(Routes.HOME) { HomeScreen() }
-                composable(Routes.SEARCH) { SearchScreen() }
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        viewModel = homeViewModel,
+                        onAlbumClick = { navController.navigate(Routes.album(it.id)) },
+                        onPlaylistClick = { navController.navigate(Routes.playlist(it.id)) },
+                        onAllClick = { navController.navigate(Routes.section(it.javaClass.simpleName)) },
+                    )
+                }
+                composable(Routes.SEARCH) {
+                    SearchScreen(
+                        onAlbumClick = { navController.navigate(Routes.album(it.id)) },
+                        onArtistClick = { navController.navigate(Routes.artist(it.id)) },
+                    )
+                }
                 composable(Routes.LIBRARY) {
-                    LibraryScreen(onArtistClick = { navController.navigate(Routes.artist(it)) })
+                    LibraryScreen(
+                        onArtistClick = { navController.navigate(Routes.artist(it)) },
+                        onAlbumClick = { navController.navigate(Routes.album(it)) },
+                        onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
+                    )
                 }
                 composable(
                     Routes.ARTIST,
@@ -198,6 +257,30 @@ fun SubiRoot() {
                     ArtistScreen(
                         artistId = entry.arguments?.getString("artistId").orEmpty(),
                         onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(
+                    Routes.ALBUM,
+                    arguments = listOf(navArgument("albumId") { nullable = true }),
+                ) { entry ->
+                    AlbumScreen(onBack = { navController.popBackStack() })
+                }
+                composable(
+                    Routes.PLAYLIST,
+                    arguments = listOf(navArgument("playlistId") { nullable = true }),
+                ) {
+                    PlaylistScreen(onBack = { navController.popBackStack() })
+                }
+                composable(
+                    Routes.SECTION,
+                    arguments = listOf(navArgument("sectionType") { nullable = true }),
+                ) { entry ->
+                    SectionListScreen(
+                        homeViewModel = homeViewModel,
+                        sectionType = entry.arguments?.getString("sectionType").orEmpty(),
+                        onBack = { navController.popBackStack() },
+                        onAlbumClick = { navController.navigate(Routes.album(it)) },
+                        onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
                     )
                 }
                 composable(Routes.SETTINGS) {

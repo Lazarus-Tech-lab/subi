@@ -37,6 +37,7 @@ import ru.lazarus.subi.core.ui.TrackListItem
 import ru.lazarus.subi.domain.model.Album
 import ru.lazarus.subi.domain.model.HomeSection
 import ru.lazarus.subi.domain.model.HomeSectionContent
+import ru.lazarus.subi.domain.model.HomeSectionType
 import ru.lazarus.subi.domain.model.Playlist
 import ru.lazarus.subi.domain.model.Track
 
@@ -51,6 +52,7 @@ fun HomeScreen(
     onAlbumClick: ((Album) -> Unit)? = null,
     onTrackClick: ((Track) -> Unit)? = null,
     onPlaylistClick: ((Playlist) -> Unit)? = null,
+    onAllClick: ((HomeSectionType) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playAlbum = onAlbumClick ?: { album: Album -> viewModel.playAlbum(album) }
@@ -67,10 +69,6 @@ fun HomeScreen(
             ) {
                 if (state.refreshing) {
                     CircularProgressIndicator()
-                } else {
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Обновить")
-                    }
                 }
             }
         },
@@ -111,6 +109,7 @@ fun HomeScreen(
                         onAlbumClick = playAlbum,
                         onTrackClick = playTrack,
                         onPlaylistClick = playPlaylist,
+                        onAllClick = { onAllClick?.invoke(section.type) },
                     )
                 }
             }
@@ -152,11 +151,12 @@ private fun HomeSectionView(
     onAlbumClick: (Album) -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
+    onAllClick: () -> Unit,
 ) {
     Column {
         SectionHeader(
             title = section.title,
-            onAllClick = {},
+            onAllClick = onAllClick,
             modifier = Modifier.padding(bottom = 8.dp),
         )
 
@@ -177,11 +177,13 @@ private fun HomeSectionView(
                 contentPadding = PaddingValues(horizontal = 4.dp),
             ) {
                 items(content.items, key = { it.id }) { track ->
-                    Box(Modifier.width(260.dp)) {
+                    Box(Modifier.width(280.dp)) {
                         TrackListItem(
                             track = track,
                             onTrackClick = onTrackClick,
                             artworkUrl = artworkUrl(track.coverArt),
+                            maxLines = 2,
+                            horizontalPadding = 0.dp,
                         )
                     }
                 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.session.SearchHistoryStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.PlayerController
@@ -34,6 +35,8 @@ data class SearchUiState(
     val result: SearchResult? = null,
     val loading: Boolean = false,
     val error: SearchError? = null,
+    /** Последние запросы (docs/UX.md §4). */
+    val history: List<String> = emptyList(),
 )
 
 /** Результат поиска. */
@@ -59,6 +62,7 @@ sealed interface SearchError {
 class SearchViewModel @Inject constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
+    private val historyStore: SearchHistoryStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -66,9 +70,31 @@ class SearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
 
+    init {
+        _state.update { it.copy(history = historyStore.getHistory()) }
+    }
+
     /** Обновить текст в поле поиска. */
     fun onQueryChange(value: String) = _state.update {
-        it.copy(query = value, error = null, result = null)
+        it.copy(
+            query = value,
+            error = null,
+            result = null,
+            history = if (value.isBlank()) historyStore.getHistory() else it.history,
+        )
+    }
+
+    /** Повторить запрос из истории. */
+    fun applyHistory(query: String) = onQueryChange(query)
+
+    fun removeHistory(query: String) {
+        historyStore.remove(query)
+        _state.update { it.copy(history = historyStore.getHistory()) }
+    }
+
+    fun clearHistory() {
+        historyStore.clear()
+        _state.update { it.copy(history = emptyList()) }
     }
 
     /** Выполнить поиск. */
@@ -120,7 +146,14 @@ class SearchViewModel @Inject constructor(
                     SearchResult.Empty
                 }
 
-                _state.update { it.copy(loading = false, result = result) }
+                historyStore.add(query)
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        result = result,
+                        history = historyStore.getHistory(),
+                    )
+                }
                 Log.d(
                     TAG,
                     "Поиск: финальное состояние: loading=${_state.value.loading}, " +
@@ -154,12 +187,13 @@ class SearchViewModel @Inject constructor(
     }
 
     /**
-     * Coil-модель обложки (полный URL `getCoverArt` с авторизацией) по `coverArtId`
-     * сущности (альбом/трек). `null`, если идентификатор обложки отсутствует —
-     * UI покажет фолбэк (иконку) вместо картинки.
+     * Coil-модель обложки (URL `getCoverArt` без авторизации) по `coverArtId`
+     * сущности (альбом/трек). URL неподписанный — это стабильный кэш-ключ Coil,
+     * авторизацию добавляет `SubsonicCoverArtFetcher`. `null`, если идентификатор
+     * обложки отсутствует — UI покажет фолбэк (иконку) вместо картинки.
      */
     fun coverArtModel(coverArtId: String?, size: Int? = null): Any? =
-        clientFactory.coverArtUrl(coverArtId, size)
+        clientFactory.coverArtUrl(coverArtId, size, signed = false)
 
     /**
      * Воспроизвести список найденных треков, начиная с нажатого (docs/UX.md §3).
@@ -175,8 +209,13 @@ class SearchViewModel @Inject constructor(
 
     /** Воспроизвести очередь из результатов поиска, начиная с трека [song]. */
     fun playSong(song: Song) {
-        val songs = (state.value.result as? SearchResult.Success)?.songs ?: return
+        val songs = (state.value.result as? SearchResult.Success)?.songs.orEmpty()
         val index = songs.indexOfFirst { it.id == song.id }
-        if (index >= 0) playSongs(index)
+        if (index >= 0) {
+            playSongs(index)
+        } else {
+            // Результат мог сброситься при изменении поля — играем хотя бы сам трек
+            playerController.play(listOf(song.toPlaybackTrack()))
+        }
     }
 }

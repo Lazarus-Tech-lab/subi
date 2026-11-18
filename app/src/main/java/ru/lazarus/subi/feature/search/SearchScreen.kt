@@ -50,6 +50,7 @@ import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.subsonic.Album
+import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Song
 
 /** Задержка дебауна поиска (мс). */
@@ -62,6 +63,7 @@ private const val COVER_ART_SIZE = 300
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     onAlbumClick: (Album) -> Unit = {},
+    onArtistClick: (Artist) -> Unit = {},
     // По умолчанию тап по треку запускает очередь из результатов поиска
     onSongClick: (Song) -> Unit = { viewModel.playSong(it) },
 ) {
@@ -138,13 +140,23 @@ fun SearchScreen(
                     SearchResultsView(
                         result = result,
                         onAlbumClick = onAlbumClick,
+                        onArtistClick = onArtistClick,
                         onSongClick = onSongClick,
                         getCoverArt = viewModel::coverArtModel,
                     )
                 }
 
                 state.query.isBlank() -> {
-                    SearchEmptyView()
+                    if (state.history.isNotEmpty()) {
+                        SearchHistoryView(
+                            history = state.history,
+                            onSelect = viewModel::applyHistory,
+                            onRemove = viewModel::removeHistory,
+                            onClear = viewModel::clearHistory,
+                        )
+                    } else {
+                        SearchEmptyView()
+                    }
                 }
 
                 else -> {
@@ -249,6 +261,7 @@ private fun SearchTextField(
 private fun SearchResultsView(
     result: SearchResult,
     onAlbumClick: (Album) -> Unit,
+    onArtistClick: (Artist) -> Unit,
     onSongClick: (Song) -> Unit,
     getCoverArt: (String?, Int) -> Any?,
     modifier: Modifier = Modifier,
@@ -271,7 +284,7 @@ private fun SearchResultsView(
                         icon = Icons.Default.Search,
                         title = artist.name,
                         subtitle = stringResource(R.string.search_artist),
-                        onClick = {},
+                        onClick = { onArtistClick(artist) },
                         artworkModel = getCoverArt(artist.coverArt, COVER_ART_SIZE),
                     )
                 }
@@ -446,6 +459,61 @@ private fun SearchErrorView(
         )
         androidx.compose.material3.Button(onClick = onRetry) {
             Text(stringResource(R.string.retry))
+        }
+    }
+}
+
+/** История запросов: тап повторяет поиск, крестик удаляет запись. */
+@Composable
+private fun SearchHistoryView(
+    history: List<String>,
+    onSelect: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "История поиска",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = onClear) {
+                Text("Очистить")
+            }
+        }
+        LazyColumn {
+            items(history, key = { it }) { query ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(query) }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = query,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                    )
+                    IconButton(onClick = { onRemove(query) }) {
+                        Icon(
+                            Icons.Default.Clear,
+                            contentDescription = "Удалить из истории",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

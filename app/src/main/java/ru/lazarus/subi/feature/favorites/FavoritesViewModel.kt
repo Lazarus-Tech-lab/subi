@@ -10,11 +10,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import kotlinx.coroutines.flow.collectLatest
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Album
@@ -40,6 +42,10 @@ data class FavoritesUiState(
     val artists: List<Artist> = emptyList(),
     /** Плейлисты сервера (для верхней подкатегории «Плейлисты»). */
     val playlists: List<Playlist> = emptyList(),
+    /** id скачанных треков. */
+    val downloadedIds: Set<String> = emptySet(),
+    /** Показывать только скачанное. */
+    val onlyDownloaded: Boolean = false,
     val error: String? = null,
 ) {
     val isEmpty: Boolean
@@ -65,8 +71,16 @@ class FavoritesViewModel @Inject constructor(
     val state: StateFlow<FavoritesUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            musicCache.cachedTracks()
+                .map { tracks -> tracks.map { it.id }.toSet() }
+                .collectLatest { ids -> _state.update { it.copy(downloadedIds = ids) } }
+        }
         refresh()
     }
+
+    /** Переключить режим «только скачанное». */
+    fun toggleOnlyDownloaded() = _state.update { it.copy(onlyDownloaded = !it.onlyDownloaded) }
 
     /** Перечитать избранное с сервера (pull-to-refresh / повтор). */
     fun refresh() {
@@ -118,6 +132,13 @@ class FavoritesViewModel @Inject constructor(
         val songs = _state.value.songs
         if (songs.isEmpty()) return
         playerController.play(songs.map { it.toPlaybackTrack() }, startIndex)
+    }
+
+    /** Воспроизвести понравившиеся треки с нажатого (works с фильтром «скачанное»). */
+    fun playSong(song: Song) {
+        val songs = _state.value.songs
+        val index = songs.indexOfFirst { it.id == song.id }
+        if (index >= 0) playSongs(index)
     }
 
     /** Перемешать и воспроизвести понравившиеся треки. */

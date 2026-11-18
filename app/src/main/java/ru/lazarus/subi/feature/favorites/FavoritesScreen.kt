@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
@@ -71,6 +72,8 @@ private const val COVER_ART_SIZE = 300
 @Composable
 fun FavoritesScreen(
     onArtistClick: (String) -> Unit = {},
+    onAlbumClick: (String) -> Unit = {},
+    onPlaylistClick: (String) -> Unit = {},
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -80,6 +83,17 @@ fun FavoritesScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.favorites_title)) },
                 actions = {
+                    IconButton(onClick = viewModel::toggleOnlyDownloaded) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Только скачанное",
+                            tint = if (state.onlyDownloaded) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = viewModel::refresh) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -108,12 +122,15 @@ fun FavoritesScreen(
                     onRetry = viewModel::refresh,
                 )
 
-                state.isEmpty -> EmptyState()
+                state.isEmpty ||
+                    (state.onlyDownloaded && state.songs.none { it.id in state.downloadedIds }) -> EmptyState()
 
                 else -> FavoritesContent(
                     state = state,
                     viewModel = viewModel,
                     onArtistClick = onArtistClick,
+                    onAlbumClick = onAlbumClick,
+                    onPlaylistClick = onPlaylistClick,
                 )
             }
         }
@@ -126,14 +143,22 @@ private fun FavoritesContent(
     state: FavoritesUiState,
     viewModel: FavoritesViewModel,
     onArtistClick: (String) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onPlaylistClick: (String) -> Unit,
 ) {
+    val songs = if (state.onlyDownloaded) {
+        state.songs.filter { it.id in state.downloadedIds }
+    } else {
+        state.songs
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // ─── Верхние подкатегории: альбомы и плейлисты ──────────────────
-        if (state.albums.isNotEmpty()) {
+        if (state.albums.isNotEmpty() && !state.onlyDownloaded) {
             item { SectionTitle(stringResource(R.string.favorites_albums)) }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -142,12 +167,13 @@ private fun FavoritesContent(
                             title = album.name,
                             subtitle = album.artist,
                             artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
+                            onClick = { onAlbumClick(album.id) },
                         )
                     }
                 }
             }
         }
-        if (state.playlists.isNotEmpty()) {
+        if (state.playlists.isNotEmpty() && !state.onlyDownloaded) {
             item { SectionTitle(stringResource(R.string.favorites_playlists)) }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,6 +182,7 @@ private fun FavoritesContent(
                             title = p.name,
                             subtitle = "${p.songCount} треков",
                             artworkUrl = viewModel.coverArtUrl(p.coverArt, COVER_ART_SIZE),
+                            onClick = { onPlaylistClick(p.id) },
                         )
                     }
                 }
@@ -163,9 +190,12 @@ private fun FavoritesContent(
         }
 
         // ─── Понравившиеся треки ───────────────────────────────────────
-        if (state.songs.isNotEmpty()) {
+        if (songs.isNotEmpty()) {
             item {
-                SectionTitle(stringResource(R.string.favorites_songs))
+                SectionTitle(
+                    if (state.onlyDownloaded) "Скачанные треки"
+                    else stringResource(R.string.favorites_songs),
+                )
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,18 +219,18 @@ private fun FavoritesContent(
                     }
                 }
             }
-            itemsIndexed(state.songs, key = { _, song -> "song_${song.id}" }) { index, song ->
+            itemsIndexed(songs, key = { _, song -> "song_${song.id}" }) { _, song ->
                 SongRow(
                     song = song,
                     artworkUrl = viewModel.coverArtUrl(song.coverArt, COVER_ART_SIZE),
-                    onClick = { viewModel.playSongs(index) },
+                    onClick = { viewModel.playSong(song) },
                     onUnstar = { viewModel.unstarSong(song) },
                 )
             }
         }
 
         // ─── Понравившиеся артисты ─────────────────────────────────────
-        if (state.artists.isNotEmpty()) {
+        if (state.artists.isNotEmpty() && !state.onlyDownloaded) {
             item {
                 Spacer(Modifier.height(12.dp))
                 SectionTitle(stringResource(R.string.favorites_artists))
@@ -226,8 +256,9 @@ private fun CoverTile(
     title: String,
     subtitle: String?,
     artworkUrl: String?,
+    onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.width(140.dp)) {
+    Column(modifier = Modifier.width(140.dp).clickable(onClick = onClick)) {
         AlbumArt(
             model = artworkUrl,
             contentDescription = title,
