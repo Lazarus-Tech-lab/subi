@@ -55,11 +55,18 @@ internal fun <T> parseEnvelope(json: Json, body: String, type: Type): T {
  * результатом (`searchResult2`, `searchResult3`) — вложенный объект;
  * для остальных — сам объект `subsonic-response`.
  */
-private fun resultsElement(response: JsonObject): JsonElement = when {
-    response.containsKey("searchResult2") -> response["searchResult2"] ?: response
-    response.containsKey("searchResult3") -> response["searchResult3"] ?: response
-    response.containsKey("starred2") -> response["starred2"] ?: response
-    else -> response
+private fun resultsElement(response: JsonObject): JsonElement {
+    // Методы Subsonic кладут результат в именованное поле обёртки.
+    // Без разворота DTO получает пустой объект и все списки пустыми.
+    val keys = listOf(
+        "searchResult2", "searchResult3", "starred2", "starred",
+        "albumList", "albumList2", "randomSongs", "songsByGenre", "topSongs",
+        "playlists", "playlist", "album", "artist", "artists", "genres",
+        "song", "nowPlaying", "license", "musicFolders", "indexes", "directory",
+        "artistInfo", "artistInfo2", "albumInfo", "similarSongs", "similarSongs2",
+        "podcasts", "internetRadioStations", "users", "user", "bookmarks",
+    )
+    return keys.firstNotNullOfOrNull { response[it] } ?: response
 }
 
 /** Разобрать тело как SubsonicResponse (для проверки). */

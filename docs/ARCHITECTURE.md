@@ -42,6 +42,7 @@ ru.lazarus.subi
 │   │   ├── Skeleton.kt, EmptyState.kt, ErrorState.kt
 │   │   └── EqualizerBars.kt (индикатор «играет»)
 │   ├── navigation/             # Routes.kt, NavGraph (табы + стеки)
+│   ├── permission/             # запрос POST_NOTIFICATIONS (Android 13+)
 │   └── util/                   # форматирование времени, md5, ext
 ├── data/
 │   ├── subsonic/
@@ -65,6 +66,10 @@ ru.lazarus.subi
 │       ├── PlaylistRepository.kt
 │       ├── SearchRepository.kt
 │       └── MediaAnnotationRepository.kt  # star/unstar, scrobble
+│   ├── prefs/
+│   │   └── SettingsStore.kt    # тема, dynamic color, папка кэша, авто-кэш
+│   ├── repo/
+│   │   └── MusicCacheRepositoryImpl.kt # офлайн-кэш (папка приложения / SAF)
 ├── domain/
 │   ├── model/                  # Album, Artist, Track, Playlist, Genre, Session...
 │   └── repository/             # интерфейсы (для тестирования)

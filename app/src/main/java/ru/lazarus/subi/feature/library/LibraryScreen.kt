@@ -8,6 +8,6 @@ import ru.lazarus.subi.feature.favorites.FavoritesScreen
  * «Избранное» — понравившиеся треки/альбомы/артисты.
  */
 @Composable
-fun LibraryScreen() {
-    FavoritesScreen()
+fun LibraryScreen(onArtistClick: (String) -> Unit = {}) {
+    FavoritesScreen(onArtistClick = onArtistClick)
 }

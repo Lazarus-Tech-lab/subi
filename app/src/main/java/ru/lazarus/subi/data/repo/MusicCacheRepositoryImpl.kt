@@ -1,29 +1,39 @@
 package ru.lazarus.subi.data.repo
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
+import ru.lazarus.subi.data.prefs.CacheLocation
+import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 
 /**
- * Реализация офлайн-кэша музыки.
+ * Реализация офлайн-кэша музыки (docs/PLAN.md, фаза 6).
  *
- * Файл сначала пишется во временный `.part`, а после успешной загрузки
- * переименовывается — при обрыве сети реестр не содержит битых записей.
+ * Хранилище выбирается в настройках: папка приложения (`filesDir`) или
+ * пользовательская папка через SAF (content:// URI с сохранённым доступом).
+ * Файл пишется во временный `.part` и переименовывается только после
+ * успешной загрузки — при обрыве сети реестр не содержит битых записей.
  */
 @Singleton
 class MusicCacheRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: CachedTrackDao,
     private val clientFactory: SubsonicClientFactory,
+    private val settingsStore: SettingsStore,
 ) : MusicCacheRepository {
 
     private val downloadDir by lazy {
@@ -35,9 +45,15 @@ class MusicCacheRepositoryImpl @Inject constructor(
 
     override suspend fun isCached(id: String): Boolean = dao.count(id) > 0
 
+    override suspend fun ensureCached(track: PlaybackTrack) {
+        if (!isCached(track.id)) runCatching { download(track) }
+    }
+
     override suspend fun localUri(id: String): String? {
         val entity = dao.get(id) ?: return null
-        val file = File(entity.filePath)
+        val stored = entity.filePath
+        if (stored.startsWith("content://")) return stored
+        val file = File(stored)
         return if (file.exists() && file.length() > 0) file.toURI().toString() else null
     }
 
@@ -45,23 +61,85 @@ class MusicCacheRepositoryImpl @Inject constructor(
         val client = clientFactory.get()
             ?: error("Нет активной сессии сервера — скачивание невозможно")
 
-        val target = File(downloadDir, "${safeName(track.id)}${extensionFor(track)}")
-        val partial = File(downloadDir, "${target.name}.part")
+        val settings = settingsStore.settings.first()
+        val name = "${safeName(track.id)}${extensionFor(track)}"
+        val target: String
+        val openOutput: () -> OutputStream
+        val partialName: String
+
+        when (settings.cacheLocation) {
+            CacheLocation.APP -> {
+                val file = File(downloadDir, name)
+                target = file.absolutePath
+                partialName = "$name.part"
+                openOutput = { File(downloadDir, partialName).outputStream() }
+            }
+
+            CacheLocation.CUSTOM -> {
+                val treeUri = settings.customCacheUri
+                    ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                    ?: error("Папка для кэша не выбрана")
+                val resolver = context.contentResolver
+                val partial = DocumentsContract.createDocument(
+                    resolver, treeUri, "application/octet-stream", "$name.part",
+                ) ?: error("Не удалось создать файл в выбранной папке")
+                target = partial.toString()
+                partialName = ""
+                openOutput = {
+                    resolver.openOutputStream(partial)
+                        ?: error("Нет доступа к файлу в выбранной папке")
+                }
+            }
+        }
 
         try {
             client.download(track.id).use { body ->
-                partial.outputStream().use { output ->
-                    body.byteStream().use { input -> input.copyTo(output) }
-                }
-            }
-            if (partial.length() == 0L) error("Сервер вернул пустой файл")
-            if (!target.exists() && !partial.renameTo(target)) {
-                error("Не удалось сохранить файл в кэш")
+                openOutput().use { output -> body.byteStream().use { input -> input.copyTo(output) } }
             }
         } finally {
-            partial.delete()
+            // Временный файл в папке приложения удаляем при любой ошибке
+            if (partialName.isNotEmpty()) File(downloadDir, partialName).delete()
         }
 
+        // Для SAF переименовать无法通过 path: создаём итоговый документ и копируем
+        if (settings.cacheLocation == CacheLocation.CUSTOM) {
+            val treeUri = Uri.parse(settings.customCacheUri!!)
+            val resolver = context.contentResolver
+            val finalDoc = DocumentsContract.createDocument(resolver, treeUri, "audio/mpeg", name)
+                ?: error("Не удалось сохранить трек в выбранной папке")
+            resolver.openInputStream(Uri.parse(target))?.use { input ->
+                resolver.openOutputStream(finalDoc)?.use { output -> input.copyTo(output) }
+            }
+            DocumentsContract.deleteDocument(resolver, Uri.parse(target))
+            commit(track, finalDoc.toString(), sizeOf(resolver, finalDoc))
+            return
+        }
+
+        // Папка приложения: переименовываем .part → итоговый файл
+        val partial = File(downloadDir, partialName)
+        val finalFile = File(target)
+        if (!finalFile.exists() && !partial.renameTo(finalFile)) {
+            error("Не удалось сохранить файл в кэш")
+        }
+        commit(track, finalFile.absolutePath, finalFile.length())
+    }
+
+    override suspend fun remove(id: String) {
+        val entity = dao.get(id) ?: return
+        if (entity.filePath.startsWith("content://")) {
+            runCatching {
+                DocumentsContract.deleteDocument(
+                    context.contentResolver,
+                    Uri.parse(entity.filePath),
+                )
+            }
+        } else {
+            File(entity.filePath).delete()
+        }
+        dao.delete(id)
+    }
+
+    private suspend fun commit(track: PlaybackTrack, path: String, size: Long) {
         dao.insert(
             CachedTrackEntity(
                 id = track.id,
@@ -70,16 +148,14 @@ class MusicCacheRepositoryImpl @Inject constructor(
                 album = track.album,
                 coverArt = track.coverArt,
                 durationSec = track.durationSec,
-                filePath = target.absolutePath,
-                sizeBytes = target.length(),
+                filePath = path,
+                sizeBytes = size,
             ),
         )
     }
 
-    override suspend fun remove(id: String) {
-        dao.get(id)?.let { File(it.filePath).delete() }
-        dao.delete(id)
-    }
+    private fun sizeOf(resolver: ContentResolver, uri: Uri): Long =
+        resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
 
     /** Идентификатор трека может содержать символы, недопустимые в имени файла. */
     private fun safeName(id: String): String =

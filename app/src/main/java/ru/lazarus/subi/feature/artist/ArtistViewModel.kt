@@ -1,0 +1,91 @@
+package ru.lazarus.subi.feature.artist
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.service.PlayerController
+import ru.lazarus.subi.subsonic.Album
+import ru.lazarus.subi.subsonic.Child
+import javax.inject.Inject
+
+/** Состояние экрана исполнителя (docs/UX.md §3.2). */
+data class ArtistUiState(
+    val loading: Boolean = true,
+    val name: String = "",
+    val coverArt: String? = null,
+    val albums: List<Album> = emptyList(),
+    val topSongs: List<Child> = emptyList(),
+    val error: String? = null,
+)
+
+/** Альбомы + топ-треки артиста через `getArtist` / `getTopSongs`. */
+@HiltViewModel
+class ArtistViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val clientFactory: SubsonicClientFactory,
+    private val playerController: PlayerController,
+) : ViewModel() {
+
+    private val artistId: String = savedStateHandle["artistId"] ?: ""
+
+    private val _state = MutableStateFlow(ArtistUiState())
+    val state: StateFlow<ArtistUiState> = _state.asStateFlow()
+
+    init { load() }
+
+    private fun load() {
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            try {
+                val client = clientFactory.get()
+                    ?: error("Сессия не найдена")
+                val artist = client.getArtist(artistId)
+                val top = runCatching { client.getTopSongs(artist.name, 20).song }
+                    .getOrDefault(emptyList())
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        name = artist.name,
+                        coverArt = artist.coverArt,
+                        albums = artist.album,
+                        topSongs = top,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = e.message) }
+            }
+        }
+    }
+
+    fun playTopSongs(fromIndex: Int = 0) {
+        val tracks = _state.value.topSongs.map { it.toPlaybackTrack() }
+        if (tracks.isNotEmpty()) playerController.play(tracks, fromIndex)
+    }
+
+    fun shuffleTopSongs() {
+        val tracks = _state.value.topSongs.map { it.toPlaybackTrack() }.shuffled()
+        if (tracks.isNotEmpty()) playerController.play(tracks)
+    }
+
+    fun playAlbum(album: Album) {
+        viewModelScope.launch {
+            runCatching {
+                clientFactory.get()?.getAlbum(album.id)?.song
+                    ?.map { it.toPlaybackTrack() }
+                    ?.let { playerController.play(it) }
+            }
+        }
+    }
+
+    /** URL обложки для Coil. */
+    fun coverArtUrl(id: String?, size: Int = 300): String? =
+        clientFactory.coverArtUrl(id, size, signed = false)
+}

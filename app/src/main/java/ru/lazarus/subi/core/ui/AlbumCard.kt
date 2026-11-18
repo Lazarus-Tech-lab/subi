@@ -33,6 +33,8 @@ fun AlbumCard(
     onAlbumClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 140.dp,
+    /** Готовый URL обложки; если null — используется id из модели. */
+    artworkUrl: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -51,7 +53,7 @@ fun AlbumCard(
             shape = MaterialTheme.shapes.medium,
         ) {
             AlbumArt(
-                model = album.coverArt,
+                model = artworkUrl ?: album.coverArt,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

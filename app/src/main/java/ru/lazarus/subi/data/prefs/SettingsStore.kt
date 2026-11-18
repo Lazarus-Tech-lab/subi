@@ -1,0 +1,73 @@
+package ru.lazarus.subi.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Режим темы (docs/UI.md §1.1). */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** Где хранить скачанные треки. */
+enum class CacheLocation { APP, CUSTOM }
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val dynamicColor: Boolean = true,
+    val cacheLocation: CacheLocation = CacheLocation.APP,
+    val customCacheUri: String? = null,
+    val autoCacheFavorites: Boolean = false,
+)
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore("settings")
+
+/** Настройки приложения: тема, кэш, поведение плеера (docs/PLAN.md, фаза 5). */
+@Singleton
+class SettingsStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+        AppSettings(
+            themeMode = prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.DARK,
+            dynamicColor = prefs[KEY_DYNAMIC] ?: true,
+            cacheLocation = prefs[KEY_CACHE_LOCATION]
+                ?.let { runCatching { CacheLocation.valueOf(it) }.getOrNull() }
+                ?: CacheLocation.APP,
+            customCacheUri = prefs[KEY_CACHE_URI],
+            autoCacheFavorites = prefs[KEY_AUTO_CACHE] ?: false,
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME] = mode.name }
+
+    suspend fun setDynamicColor(enabled: Boolean) = edit { it[KEY_DYNAMIC] = enabled }
+
+    suspend fun setCacheLocation(location: CacheLocation, treeUri: String? = null) = edit { prefs ->
+        prefs[KEY_CACHE_LOCATION] = location.name
+        if (treeUri != null) prefs[KEY_CACHE_URI] = treeUri
+        if (location == CacheLocation.APP) prefs.remove(KEY_CACHE_URI)
+    }
+
+    suspend fun setAutoCacheFavorites(enabled: Boolean) = edit { it[KEY_AUTO_CACHE] = enabled }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.settingsDataStore.edit(block)
+    }
+
+    private companion object {
+        val KEY_THEME = stringPreferencesKey("theme_mode")
+        val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val KEY_CACHE_LOCATION = stringPreferencesKey("cache_location")
+        val KEY_CACHE_URI = stringPreferencesKey("cache_tree_uri")
+        val KEY_AUTO_CACHE = booleanPreferencesKey("auto_cache_favorites")
+    }
+}

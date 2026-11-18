@@ -17,6 +17,7 @@
 
     <!-- Лист «Создать» -->
     <string name="create_sheet_title">Создать</string>
+    <string name="settings_title">Настройки</string>
     <string name="create_playlist">Новый плейлист</string>
     <string name="coming_soon">Скоро</string>
 
@@ -112,7 +113,8 @@
     <!-- Избранное (docs/UX.md §5) -->
     <string name="favorites_title">Избранное</string>
     <string name="favorites_songs">Понравившиеся треки</string>
-    <string name="favorites_albums">Понравившиеся альбомы</string>
+    <string name="favorites_albums">Альбомы</string>
+    <string name="favorites_playlists">Плейлисты</string>
     <string name="favorites_artists">Понравившиеся артисты</string>
     <string name="favorites_play">Играть</string>
     <string name="favorites_shuffle">Перемешать</string>

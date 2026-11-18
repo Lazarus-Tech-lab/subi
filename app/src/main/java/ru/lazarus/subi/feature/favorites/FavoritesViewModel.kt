@@ -9,13 +9,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
+import ru.lazarus.subi.subsonic.Playlist
 import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
 
@@ -34,10 +38,13 @@ data class FavoritesUiState(
     val songs: List<Song> = emptyList(),
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
+    /** Плейлисты сервера (для верхней подкатегории «Плейлисты»). */
+    val playlists: List<Playlist> = emptyList(),
     val error: String? = null,
 ) {
     val isEmpty: Boolean
-        get() = !loading && songs.isEmpty() && albums.isEmpty() && artists.isEmpty()
+        get() = !loading && songs.isEmpty() && albums.isEmpty() &&
+            artists.isEmpty() && playlists.isEmpty()
 }
 
 /**
@@ -50,6 +57,8 @@ data class FavoritesUiState(
 class FavoritesViewModel @Inject constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
+    private val settingsStore: SettingsStore,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FavoritesUiState())
@@ -71,14 +80,26 @@ class FavoritesViewModel @Inject constructor(
             }
             try {
                 val starred = client.getStarred2()
+                // Плейлисты — отдельный запрос (getStarred2 их не возвращает)
+                val playlists = runCatching { client.getPlaylists().playlist }
+                    .getOrDefault(emptyList())
                 _state.update {
                     it.copy(
                         loading = false,
                         songs = starred.song,
                         albums = starred.album,
                         artists = starred.artist,
+                        playlists = playlists,
                         error = null,
                     )
+                }
+
+                // Авто-кэш избранного (настройка) — в фоне, без блокировки UI
+                if (settingsStore.settings.first().autoCacheFavorites) {
+                    viewModelScope.launch {
+                        starred.song.map { it.toPlaybackTrack() }
+                            .forEach { musicCache.ensureCached(it) }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -137,10 +158,11 @@ class FavoritesViewModel @Inject constructor(
     }
 
     /**
-     * Подписанный URL обложки для Coil.
+     * URL обложки для Coil — без авторизации: стабильный кэш-ключ,
+     * подпись добавляет `SubsonicCoverArtFetcher` при загрузке.
      *
      * @return `null`, если обложки нет или сессии нет — UI покажет фолбэк.
      */
     fun coverArtUrl(coverArtId: String?, size: Int? = null): String? =
-        clientFactory.coverArtUrl(coverArtId, size)
+        clientFactory.coverArtUrl(coverArtId, size, signed = false)
 }

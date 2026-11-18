@@ -23,6 +23,9 @@ interface MusicCacheRepository {
     /** Скачать трек целиком. При ошибке выбрасывает исключение. */
     suspend fun download(track: PlaybackTrack)
 
+    /** Скачать, если ещё нет в кэше (для авто-кэша избранного). */
+    suspend fun ensureCached(track: PlaybackTrack)
+
     /** Удалить трек из кэша (файл + запись в БД). */
     suspend fun remove(id: String)
 }

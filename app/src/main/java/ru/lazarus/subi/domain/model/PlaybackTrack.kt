@@ -1,5 +1,6 @@
 package ru.lazarus.subi.domain.model
 
+import ru.lazarus.subi.subsonic.Child
 import ru.lazarus.subi.subsonic.Song
 
 /**
@@ -20,6 +21,8 @@ data class PlaybackTrack(
     val coverArt: String? = null,
     val durationSec: Int? = null,
     val starred: Boolean = false,
+    /** Формат аудио из Subsonic (`suffix`/`contentType`): MP3, OPUS, FLAC… */
+    val format: String? = null,
 ) {
     val durationFormatted: String?
         get() = durationSec?.let { formatDuration(it) }
@@ -34,6 +37,31 @@ fun Song.toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
     coverArt = coverArt,
     durationSec = duration,
     starred = starred != null,
+    format = audioFormat(suffix, contentType),
+)
+
+/** Привести `suffix`/`contentType` Subsonic к короткой подписи формата. */
+private fun audioFormat(suffix: String?, contentType: String?): String? {
+    val raw = suffix?.takeIf { it.isNotBlank() }
+        ?: contentType?.substringAfter('/', "")?.takeIf { it.isNotBlank() }
+        ?: return null
+    return when (raw.lowercase()) {
+        "mpeg", "mp3" -> "MP3"
+        "mp4", "m4a" -> "M4A"
+        else -> raw.uppercase()
+    }
+}
+
+/** Child из Subsonic (getTopSongs, плейлисты) → модель плеера. */
+fun Child.toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    coverArt = coverArt,
+    durationSec = duration,
+    starred = starred != null,
+    format = audioFormat(suffix, contentType),
 )
 
 /** Трек каталога → модель плеера. */

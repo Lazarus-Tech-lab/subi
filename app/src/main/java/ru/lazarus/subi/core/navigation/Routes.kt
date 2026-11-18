@@ -7,4 +7,8 @@ object Routes {
     const val HOME = "home"
     const val SEARCH = "search"
     const val LIBRARY = "library"
+    const val SETTINGS = "settings"
+    const val ARTIST = "artist/{artistId}"
+
+    fun artist(artistId: String) = "artist/$artistId"
 }

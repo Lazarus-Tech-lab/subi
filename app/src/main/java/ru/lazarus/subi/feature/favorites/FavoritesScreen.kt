@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,7 @@ import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
+import ru.lazarus.subi.subsonic.Playlist
 import ru.lazarus.subi.subsonic.Song
 
 /** Размер обложки (`getCoverArt?size=`) на экране избранного. */
@@ -68,6 +70,7 @@ private const val COVER_ART_SIZE = 300
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
+    onArtistClick: (String) -> Unit = {},
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -110,6 +113,7 @@ fun FavoritesScreen(
                 else -> FavoritesContent(
                     state = state,
                     viewModel = viewModel,
+                    onArtistClick = onArtistClick,
                 )
             }
         }
@@ -121,12 +125,43 @@ fun FavoritesScreen(
 private fun FavoritesContent(
     state: FavoritesUiState,
     viewModel: FavoritesViewModel,
+    onArtistClick: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        // ─── Верхние подкатегории: альбомы и плейлисты ──────────────────
+        if (state.albums.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.favorites_albums)) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(state.albums, key = { _, a -> "top_album_${a.id}" }) { _, album ->
+                        CoverTile(
+                            title = album.name,
+                            subtitle = album.artist,
+                            artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
+                        )
+                    }
+                }
+            }
+        }
+        if (state.playlists.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.favorites_playlists)) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(state.playlists, key = { _, p -> "top_playlist_${p.id}" }) { _, p ->
+                        CoverTile(
+                            title = p.name,
+                            subtitle = "${p.songCount} треков",
+                            artworkUrl = viewModel.coverArtUrl(p.coverArt, COVER_ART_SIZE),
+                        )
+                    }
+                }
+            }
+        }
+
         // ─── Понравившиеся треки ───────────────────────────────────────
         if (state.songs.isNotEmpty()) {
             item {
@@ -164,21 +199,6 @@ private fun FavoritesContent(
             }
         }
 
-        // ─── Понравившиеся альбомы ─────────────────────────────────────
-        if (state.albums.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(12.dp))
-                SectionTitle(stringResource(R.string.favorites_albums))
-            }
-            itemsIndexed(state.albums, key = { _, album -> "album_${album.id}" }) { _, album ->
-                AlbumRow(
-                    album = album,
-                    artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
-                    onUnstar = { viewModel.unstarAlbum(album) },
-                )
-            }
-        }
-
         // ─── Понравившиеся артисты ─────────────────────────────────────
         if (state.artists.isNotEmpty()) {
             item {
@@ -190,12 +210,45 @@ private fun FavoritesContent(
                     artist = artist,
                     artworkUrl = viewModel.coverArtUrl(artist.coverArt, COVER_ART_SIZE)
                         ?: artist.artistImageUrl,
+                    onClick = { onArtistClick(artist.id) },
                     onUnstar = { viewModel.unstarArtist(artist) },
                 )
             }
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** Плитка альбома/плейлиста в верхней подкатегории. */
+@Composable
+private fun CoverTile(
+    title: String,
+    subtitle: String?,
+    artworkUrl: String?,
+) {
+    Column(modifier = Modifier.width(140.dp)) {
+        AlbumArt(
+            model = artworkUrl,
+            contentDescription = title,
+            modifier = Modifier.size(140.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -295,11 +348,13 @@ private fun AlbumRow(
 private fun ArtistRow(
     artist: Artist,
     artworkUrl: String?,
+    onClick: () -> Unit,
     onUnstar: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

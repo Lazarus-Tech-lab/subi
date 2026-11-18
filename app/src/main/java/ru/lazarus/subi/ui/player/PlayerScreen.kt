@@ -100,6 +100,8 @@ data class PlayerUiState(
     val isLiked: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatEnabled: Boolean = false,
+    /** Формат аудио (MP3, OPUS, FLAC…) — показывается под исполнителем. */
+    val format: String? = null,
 )
 
 /** Полноэкранный плеер. */
@@ -211,6 +213,13 @@ fun PlayerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (state.format != null) {
+                        Text(
+                            text = state.format,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleLike) {
                     Icon(

@@ -45,15 +45,19 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.permission.RequestNotificationsPermission
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
 import ru.lazarus.subi.domain.model.RepeatMode
+import ru.lazarus.subi.feature.artist.ArtistScreen
 import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.library.LibraryScreen
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.search.SearchScreen
+import ru.lazarus.subi.feature.settings.SettingsScreen
 import ru.lazarus.subi.ui.player.CoverImage
 import ru.lazarus.subi.ui.player.MiniPlayer
 import ru.lazarus.subi.ui.player.PlayerScreen
@@ -81,6 +85,8 @@ private val tabs = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubiRoot() {
+    RequestNotificationsPermission()
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -103,6 +109,7 @@ fun SubiRoot() {
         isLiked = playerState.isFavorite,
         shuffleEnabled = playerState.shuffle,
         repeatEnabled = playerState.repeatMode != RepeatMode.OFF,
+        format = playerState.current?.format,
     )
     val currentCover: @Composable () -> Unit = { CoverImage(url = playerState.currentArtwork) }
 
@@ -181,7 +188,21 @@ fun SubiRoot() {
             ) {
                 composable(Routes.HOME) { HomeScreen() }
                 composable(Routes.SEARCH) { SearchScreen() }
-                composable(Routes.LIBRARY) { LibraryScreen() }
+                composable(Routes.LIBRARY) {
+                    LibraryScreen(onArtistClick = { navController.navigate(Routes.artist(it)) })
+                }
+                composable(
+                    Routes.ARTIST,
+                    arguments = listOf(navArgument("artistId") { nullable = true }),
+                ) { entry ->
+                    ArtistScreen(
+                        artistId = entry.arguments?.getString("artistId").orEmpty(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(onBack = { navController.popBackStack() })
+                }
             }
         }
 
@@ -244,6 +265,13 @@ fun SubiRoot() {
                 headlineContent = { Text(stringResource(R.string.create_playlist)) },
                 supportingContent = { Text(stringResource(R.string.coming_soon)) },
             )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_title)) },
+                modifier = Modifier.clickable {
+                    createSheetVisible = false
+                    navController.navigate(Routes.SETTINGS)
+                },
+            )
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -288,6 +316,14 @@ fun SubiRoot() {
                 modifier = Modifier.clickable {
                     playerMenuVisible = false
                     queueOpen = true
+                },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_title)) },
+                modifier = Modifier.clickable {
+                    playerMenuVisible = false
+                    playerOpen = false
+                    navController.navigate(Routes.SETTINGS)
                 },
             )
             Spacer(modifier = Modifier.height(24.dp))
