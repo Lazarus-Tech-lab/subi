@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import coil3.ImageLoader
 import coil3.ImageLoader.Builder
+import coil3.disk.DiskCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import ru.lazarus.subi.data.image.SubsonicCoverArtFetcher
 import ru.lazarus.subi.data.session.SessionStore
+import okio.Path.Companion.toOkioPath
 
 /**
  * Сетевые зависимости. AuthInterceptor здесь НЕ создаётся: он привязан
@@ -54,7 +56,10 @@ object NetworkModule {
 
     /**
      * Coil ImageLoader: скачивает обложки (`getCoverArt`) с Subsonic-авторизацией
-     * через [SubsonicCoverArtFetcherFactory] (memory + disk cache по умолчанию).
+     * через [SubsonicCoverArtFetcher.Factory] (memory + disk cache).
+     *
+     * Дисковой кэш — в `cacheDir/image_cache` (по умолчанию Coil кладёт его в
+     * системный temp, который может быть очищен в любой момент).
      */
     @Provides
     @Singleton
@@ -66,6 +71,11 @@ object NetworkModule {
         .components {
             add(SubsonicCoverArtFetcher.Factory(sessionStore, okHttpClient))
         }
+        .diskCache(
+            DiskCache.Builder()
+                .directory(context.cacheDir.toOkioPath() / "image_cache")
+                .build()
+        )
         .build()
 
     private fun isDebugBuild(context: Context): Boolean =

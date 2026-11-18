@@ -3,10 +3,13 @@ package ru.lazarus.subi.service
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.Player
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import ru.lazarus.subi.MainActivity
 
 /**
@@ -24,10 +27,16 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
 
+    /** Кэш аудиопотока: прослушанное не скачивается повторно. */
+    @Inject
+    lateinit var cacheDataSourceFactory: CacheDataSource.Factory
+
     override fun onCreate() {
         super.onCreate()
 
         val player = ExoPlayer.Builder(this)
+            // Кэш потока (docs/PLAN.md, фаза 6): SimpleCache + сеть как upstream
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
             // Наушники/гарнитура вытащены — ставим на паузу (docs/UX.md §1.3)
             .setHandleAudioBecomingNoisy(true)
             .build()

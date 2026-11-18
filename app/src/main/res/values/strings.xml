@@ -95,6 +95,11 @@
     <string name="player_add_favorite">В избранное</string>
     <string name="player_remove_favorite">Убрать из избранного</string>
     <string name="player_empty_queue">Очередь пуста</string>
+    <!-- Офлайн-кэш музыки (docs/PLAN.md, фаза 6) -->
+    <string name="player_download">Скачать трек</string>
+    <string name="player_download_hint">Будет доступен без сети</string>
+    <string name="player_remove_download">Удалить загрузку</string>
+    <string name="player_download_remove_hint">Освободить место на устройстве</string>
 
     <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
     <string name="queue_empty">Очередь пуста</string>

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -84,9 +85,12 @@ fun SubiRoot() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     var createSheetVisible by remember { mutableStateOf(false) }
+    // Меню «Ещё» плеера: скачать/удалить загрузку, открыть очередь
+    var playerMenuVisible by remember { mutableStateOf(false) }
 
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+    val cachedIds by playerViewModel.cachedIds.collectAsStateWithLifecycle()
 
     // Состояние экрана плеера (domain -> UI) и обложка из MediaSession
     val playerUiState = PlayerUiState(
@@ -212,7 +216,7 @@ fun SubiRoot() {
                 PlayerScreen(
                     state = playerUiState,
                     onCollapse = { playerOpen = false },
-                    onMoreClick = { queueOpen = true },
+                    onMoreClick = { playerMenuVisible = true },
                     onPlayPause = playerViewModel::togglePlayPause,
                     onNext = playerViewModel::next,
                     onPrevious = playerViewModel::previous,
@@ -239,6 +243,52 @@ fun SubiRoot() {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.create_playlist)) },
                 supportingContent = { Text(stringResource(R.string.coming_soon)) },
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    // Меню плеера: офлайн-кэш и переход в очередь (docs/UX.md §3.4, §1.4)
+    if (playerMenuVisible) {
+        val currentId = playerState.current?.id
+        val isCached = currentId != null && currentId in cachedIds
+        ModalBottomSheet(
+            onDismissRequest = { playerMenuVisible = false },
+        ) {
+            Text(
+                text = playerState.current?.title ?: stringResource(R.string.player_empty_queue),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            ListItem(
+                headlineContent = {
+                    Text(
+                        stringResource(
+                            if (isCached) R.string.player_remove_download
+                            else R.string.player_download,
+                        ),
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            if (isCached) R.string.player_download_remove_hint
+                            else R.string.player_download_hint,
+                        ),
+                    )
+                },
+                modifier = Modifier.clickable {
+                    if (isCached) playerViewModel.removeDownloadCurrent()
+                    else playerViewModel.downloadCurrent()
+                    playerMenuVisible = false
+                },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.player_queue)) },
+                modifier = Modifier.clickable {
+                    playerMenuVisible = false
+                    queueOpen = true
+                },
             )
             Spacer(modifier = Modifier.height(24.dp))
         }

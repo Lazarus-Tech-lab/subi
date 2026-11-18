@@ -89,6 +89,9 @@ dependencies {
     // Воспроизведение
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    // Дисковый кэш аудиопотока (SimpleCache + CacheDataSource)
+    implementation(libs.media3.datasource)
+    implementation(libs.media3.database)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

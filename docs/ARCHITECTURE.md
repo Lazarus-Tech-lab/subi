@@ -84,6 +84,11 @@ ru.lazarus.subi
 Правило: `feature/*` не обращается к `data/*` напрямую — только через
 `domain`-интерфейсы (реализации внедряются Hilt'ом).
 
+Сейчас в `data/db` реализован реестр скачанных треков
+(`CachedTrackEntity` + `CachedTrackDao`, БД `subi.db`); кэш каталога —
+следующий шаг. `data/di/PlaybackCacheModule` поставляет `SimpleCache` и
+`CacheDataSource.Factory` для ExoPlayer.
+
 ## 3. Ключевые библиотеки
 
 | Задача | Библиотека | Версия (актуальная на старт) |
@@ -131,6 +136,12 @@ Android Auto (потом) ───┘         │
 - Источник URL: `stream?id=…&u=…&t=…&s=…&v=…&c=…&maxBitRate=…&format=…`
   (передаётся как `MediaItem` с query; авторизация — через
   `DataSource`-перехватчик или полный URL — реализуем в фазе 3).
+- **Кэш аудио:** `PlaybackService` использует `DefaultMediaSourceFactory(
+  CacheDataSource.Factory)` — поток сначала читается из `SimpleCache`,
+  при отсутствии — из сети. Ключ кэша очищается от `u/t/s/v/c/f` (соль
+  Subsonic случайна), поэтому попадание в кэш работает между запусками.
+- Если трек скачан (`MusicCacheRepository.localUri`), `PlayerController`
+  подставляет `file://` URI вместо stream-URL — воспроизведение без сети.
 - UI никогда не управляет ExoPlayer напрямую — только `PlayerController`.
 
 ### 4.3. Сессия/аутентификация
@@ -188,8 +199,8 @@ sealed interface Event { … }   // one-shot: snackbar, навигация
 - **Производительность**: списки — `LazyColumn/GridView` с `key`,
   обложки — Coil (память/диск), без аллокаций в `composition`.
 - **Память**: Service держит только очередь и плеер; каталог — Room.
-- **Офлайн**: каталог из кэша, баннер «нет сети», плеер — ошибка потока
-  с ретраем (офлайн-файлы — фаза 6).
+- **Офлайн**: каталог из кэша, баннер «нет сети»; потоки кэшируются на диск,
+  скачанные треки играют без сети (фаза 6, частично).
 - **Безопасность**: пароли — Keystore; URL/логин — DataStore; логи без
   паролей (OkHttp logging — только debug, санитизация).
 - **Релиз**: minify on, `keepRules/rules.keep` (существующий), без

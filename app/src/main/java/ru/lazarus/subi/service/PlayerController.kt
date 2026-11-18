@@ -34,6 +34,7 @@ import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 
 /** Период обновления позиции в UI (мс). */
 private const val TICK_INTERVAL_MS = 500L
@@ -59,6 +60,7 @@ private const val ARTWORK_SIZE = 600
 class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
+    private val musicCache: MusicCacheRepository,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -140,7 +142,7 @@ class PlayerController @Inject constructor(
         scope.launch {
             val player = obtainController()
             tracks = newTracks
-            val items = newTracks.map(::toMediaItem)
+            val items = newTracks.map { toMediaItem(it) }
             val index = startIndex.coerceIn(0, items.lastIndex)
             scrobbledForId = null
             player.setMediaItems(items, index, 0)
@@ -190,7 +192,7 @@ class PlayerController @Inject constructor(
      * Вернуть удалённый трек на прежнюю позицию (отмена в snackbar,
      * docs/UX.md §1.4).
      */
-    fun insertAt(index: Int, track: PlaybackTrack) = withController { player ->
+    fun insertAt(index: Int, track: PlaybackTrack) = withControllerSuspend { player ->
         val position = index.coerceIn(0, player.mediaItemCount)
         player.addMediaItem(position, toMediaItem(track))
         tracks = tracks.toMutableList().apply { add(position.coerceIn(0, size), track) }
@@ -233,12 +235,14 @@ class PlayerController @Inject constructor(
     }
 
     /**
-     * Подписанный URL обложки для Coil — для очереди и других мест,
-     * где нужна картинка по `coverArt`-идентификатору.
+     * URL обложки для Coil — для очереди и других мест, где нужна картинка
+     * по `coverArt`-идентификатору. Неподписанный: это стабильный кэш-ключ,
+     * авторизацию добавляет `SubsonicCoverArtFetcher`.
      *
      * @return `null`, если обложки или сессии нет.
      */
-    fun artworkUrl(coverArtId: String?): String? = clientFactory.coverArtUrl(coverArtId, ARTWORK_SIZE)
+    fun artworkUrl(coverArtId: String?): String? =
+        clientFactory.coverArtUrl(coverArtId, ARTWORK_SIZE, signed = false)
 
     // ─── Внутреннее ─────────────────────────────────────────────────────────
 
@@ -249,9 +253,17 @@ class PlayerController @Inject constructor(
         }
     }
 
-    private fun toMediaItem(track: PlaybackTrack): MediaItem = MediaItem.Builder()
+    /** Как [withController], но команда сама может приостанавливаться (кэш трека). */
+    private fun withControllerSuspend(block: suspend (MediaController) -> Unit) {
+        scope.launch {
+            runCatching { block(obtainController()) }
+        }
+    }
+
+    private suspend fun toMediaItem(track: PlaybackTrack): MediaItem = MediaItem.Builder()
         .setMediaId(track.id)
-        .setUri(clientFactory.streamUrl(track.id))
+        // Скачанный трек играем с диска — работает без сети (docs/PLAN.md, фаза 6)
+        .setUri(musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id))
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(track.title)

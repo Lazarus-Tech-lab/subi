@@ -1,11 +1,17 @@
 package ru.lazarus.subi.feature.player
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 
 /**
@@ -18,10 +24,16 @@ import ru.lazarus.subi.service.PlayerController
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val controller: PlayerController,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
 
     /** Глобальное состояние плеера. */
     val state: StateFlow<PlayerState> = controller.state
+
+    /** id скачанных треков — чтобы меню плеера знает, что показывать. */
+    val cachedIds: StateFlow<Set<String>> = musicCache.cachedTracks()
+        .map { tracks -> tracks.map { it.id }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     init {
         // Подключаемся сразу: если сервис уже играет — восстанавливаем UI
@@ -55,4 +67,16 @@ class PlayerViewModel @Inject constructor(
 
     /** Подписанный URL обложки трека (для очереди и мини-плеера). */
     fun artworkUrl(coverArtId: String?): String? = controller.artworkUrl(coverArtId)
+
+    /** Скачать текущий трек в офлайн-кэш (docs/PLAN.md, фаза 6). */
+    fun downloadCurrent() {
+        val track = state.value.current ?: return
+        viewModelScope.launch { runCatching { musicCache.download(track) } }
+    }
+
+    /** Удалить текущий трек из офлайн-кэша. */
+    fun removeDownloadCurrent() {
+        val id = state.value.current?.id ?: return
+        viewModelScope.launch { runCatching { musicCache.remove(id) } }
+    }
 }

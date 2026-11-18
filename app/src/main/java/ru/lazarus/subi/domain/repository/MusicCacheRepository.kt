@@ -1,0 +1,28 @@
+package ru.lazarus.subi.domain.repository
+
+import kotlinx.coroutines.flow.Flow
+import ru.lazarus.subi.domain.model.PlaybackTrack
+
+/**
+ * Офлайн-кэш музыки (docs/PLAN.md, фаза 6).
+ *
+ * Скачанные треки хранятся на устройстве и могут играть без сети:
+ * плеер берёт локальный URI, если он есть, иначе stream-URL сервера.
+ */
+interface MusicCacheRepository {
+
+    /** Список скачанных треков (наблюдаемый). */
+    fun cachedTracks(): Flow<List<PlaybackTrack>>
+
+    /** Скачан ли трек. */
+    suspend fun isCached(id: String): Boolean
+
+    /** Локальный `file://` URI трека или `null`, если его нет на диске. */
+    suspend fun localUri(id: String): String?
+
+    /** Скачать трек целиком. При ошибке выбрасывает исключение. */
+    suspend fun download(track: PlaybackTrack)
+
+    /** Удалить трек из кэша (файл + запись в БД). */
+    suspend fun remove(id: String)
+}

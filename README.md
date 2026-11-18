@@ -11,13 +11,19 @@ UX — по образцу [Wavio](https://github.com/Joel-Mercier/wavio), UI �
 | [docs/PLAN.md](docs/PLAN.md) | План и дорожная карта по фазам |
 | [docs/UX.md](docs/UX.md) | UX-спецификация: навигация, экраны, жесты |
 | [docs/UI.md](docs/UI.md) | Material 3: тема, компоненты, размеры |
-| [docs/API.md](docs/API.md) | Интеграция с Subsonic/OpenSubsonic API |
+| [docs/subsonic-api.md](docs/subsonic-api.md) | Интеграция с Subsonic/OpenSubsonic API |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Техническая архитектура |
 
 ## Стек
 
 Jetpack Compose · Material 3 (dynamic color) · Media3 ExoPlayer ·
 Hilt · Retrofit + Kotlinx Serialization · Room · Coil
+
+## Офлайн-кэш
+
+Прослушанные треки кэшируются на диск (Media3 `SimpleCache`, LRU 512 МиБ).
+Кнопка «Ещё» в плеере позволяет скачать текущий трек целиком — такой трек
+играет без сети. Скачанные треки учитываются в Room.
 
 ## Сборка
 
