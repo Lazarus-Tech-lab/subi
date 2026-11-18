@@ -1,6 +1,7 @@
 package ru.lazarus.subi.core.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import ru.lazarus.subi.domain.model.Album
  * @param album данные альбома
  * @param onAlbumClick клик по карточке
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumCard(
     album: Album,
@@ -35,11 +37,15 @@ fun AlbumCard(
     width: Dp = 140.dp,
     /** Готовый URL обложки; если null — используется id из модели. */
     artworkUrl: String? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .size(width = width, height = Dp.Unspecified)
-            .clickable { onAlbumClick(album) }
+            .combinedClickable(
+                onClick = { onAlbumClick(album) },
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

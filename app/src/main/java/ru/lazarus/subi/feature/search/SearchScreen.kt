@@ -1,6 +1,8 @@
 package ru.lazarus.subi.feature.search
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +33,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,6 +53,8 @@ import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
+import ru.lazarus.subi.feature.album.AlbumActionTarget
+import ru.lazarus.subi.feature.album.AlbumActionsSheet
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Song
@@ -68,6 +74,7 @@ fun SearchScreen(
     onSongClick: (Song) -> Unit = { viewModel.playSong(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
@@ -143,6 +150,13 @@ fun SearchScreen(
                         onArtistClick = onArtistClick,
                         onSongClick = onSongClick,
                         getCoverArt = viewModel::coverArtModel,
+                        onAlbumLongClick = { album ->
+                            albumActions = AlbumActionTarget(
+                                id = album.id,
+                                title = album.name,
+                                starred = album.starred != null,
+                            )
+                        },
                     )
                 }
 
@@ -163,6 +177,10 @@ fun SearchScreen(
                     // Запрос введён, но debounce ещё не сработал
                     SearchEmptyView()
                 }
+            }
+
+            albumActions?.let { target ->
+                AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
             }
         }
     }
@@ -264,6 +282,7 @@ private fun SearchResultsView(
     onArtistClick: (Artist) -> Unit,
     onSongClick: (Song) -> Unit,
     getCoverArt: (String?, Int) -> Any?,
+    onAlbumLongClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -303,6 +322,7 @@ private fun SearchResultsView(
                         title = album.name,
                         subtitle = album.artist ?: "",
                         onClick = { onAlbumClick(album) },
+                        onLongClick = { onAlbumLongClick(album) },
                         artworkModel = getCoverArt(album.coverArt, COVER_ART_SIZE),
                     )
                 }
@@ -367,6 +387,7 @@ private fun SectionHeader(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchResultItem(
     icon: ImageVector,
@@ -376,11 +397,12 @@ private fun SearchResultItem(
     modifier: Modifier = Modifier,
     artworkModel: Any? = null,
     isTrack: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

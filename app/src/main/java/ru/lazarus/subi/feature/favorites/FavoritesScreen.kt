@@ -1,7 +1,9 @@
 package ru.lazarus.subi.feature.favorites
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -52,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
+import ru.lazarus.subi.feature.album.AlbumActionTarget
+import ru.lazarus.subi.feature.album.AlbumActionsSheet
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Playlist
@@ -77,6 +84,7 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
 
     Scaffold(
         topBar = {
@@ -131,7 +139,18 @@ fun FavoritesScreen(
                     onArtistClick = onArtistClick,
                     onAlbumClick = onAlbumClick,
                     onPlaylistClick = onPlaylistClick,
+                    onAlbumLongClick = { album ->
+                        albumActions = AlbumActionTarget(
+                            id = album.id,
+                            title = album.name,
+                            starred = true,
+                        )
+                    },
                 )
+            }
+
+            albumActions?.let { target ->
+                AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
             }
         }
     }
@@ -145,6 +164,7 @@ private fun FavoritesContent(
     onArtistClick: (String) -> Unit,
     onAlbumClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    onAlbumLongClick: (Album) -> Unit,
 ) {
     val songs = if (state.onlyDownloaded) {
         state.songs.filter { it.id in state.downloadedIds }
@@ -168,6 +188,7 @@ private fun FavoritesContent(
                             subtitle = album.artist,
                             artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
                             onClick = { onAlbumClick(album.id) },
+                            onLongClick = { onAlbumLongClick(album) },
                         )
                     }
                 }
@@ -251,14 +272,20 @@ private fun FavoritesContent(
 }
 
 /** Плитка альбома/плейлиста в верхней подкатегории. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CoverTile(
     title: String,
     subtitle: String?,
     artworkUrl: String?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Column(modifier = Modifier.width(140.dp).clickable(onClick = onClick)) {
+    Column(
+        modifier = Modifier
+            .width(140.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
         AlbumArt(
             model = artworkUrl,
             contentDescription = title,

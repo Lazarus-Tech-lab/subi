@@ -52,7 +52,8 @@ fun ArtistScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.name.ifBlank { "Исполнитель" }) },
+                // Название уже есть в шапке контента — в топбаре не дублируем
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")

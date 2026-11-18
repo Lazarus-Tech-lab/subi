@@ -53,14 +53,33 @@ class FavoriteCacheService : Service() {
             return START_NOT_STICKY
         }
 
+        val albumId = intent?.getStringExtra(EXTRA_ALBUM_ID)
         scope.launch {
-            runCatching { cacheFavorites() }
+            runCatching { if (albumId != null) cacheAlbum(albumId) else cacheFavorites() }
                 .onFailure { error ->
-                    android.util.Log.e(TAG, "Авто-кэш: ${error.message}")
+                    android.util.Log.e(TAG, "Кэширование: ${error.message}")
                     showFinal("Ошибка кэширования: ${error.message ?: "неизвестно"}")
                 }
         }
         return START_NOT_STICKY
+    }
+
+    /** Скачать все треки альбома (контекстное меню альбома). */
+    private suspend fun cacheAlbum(albumId: String) {
+        val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+        val songs = client.getAlbum(albumId).song.map { it.toPlaybackTrack() }
+        val pending = songs.filterNot { musicCache.isCached(it.id) }
+        if (pending.isEmpty()) {
+            showFinal("Альбом уже скачан")
+            return
+        }
+        pending.forEachIndexed { index, track ->
+            if (cancelled) return
+            updateNotification(index + 1, pending.size, track.title)
+            runCatching { musicCache.download(track) }
+                .onFailure { android.util.Log.w(TAG, "Трек ${track.title}: ${it.message}") }
+        }
+        if (!cancelled) showFinal("Готово: загружено ${pending.size} треков альбома")
     }
 
     private suspend fun cacheFavorites() {
@@ -145,14 +164,22 @@ class FavoriteCacheService : Service() {
         private const val CHANNEL_ID = "music_cache"
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_CANCEL = "ru.lazarus.subi.action.CANCEL_CACHE"
+        private const val EXTRA_ALBUM_ID = "album_id"
 
         @Volatile
         var isRunning: Boolean = false
             private set
 
-        fun start(context: Context) {
+        fun start(context: Context) = start(context, null)
+
+        /** Скачать альбом по id с тем же уведомлением о прогрессе. */
+        fun startAlbum(context: Context, albumId: String) = start(context, albumId)
+
+        private fun start(context: Context, albumId: String?) {
             if (isRunning) return
-            val intent = Intent(context, FavoriteCacheService::class.java)
+            val intent = Intent(context, FavoriteCacheService::class.java).apply {
+                if (albumId != null) putExtra(EXTRA_ALBUM_ID, albumId)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {

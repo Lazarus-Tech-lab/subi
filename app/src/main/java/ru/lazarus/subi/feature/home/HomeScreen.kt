@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,6 +34,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.lazarus.subi.core.ui.AlbumCard
 import ru.lazarus.subi.core.ui.AlbumCardSkeleton
+import ru.lazarus.subi.feature.album.AlbumActionTarget
+import ru.lazarus.subi.feature.album.AlbumActionsSheet
 import ru.lazarus.subi.core.ui.PlaylistListItem
 import ru.lazarus.subi.core.ui.SectionHeader
 import ru.lazarus.subi.core.ui.TrackListItem
@@ -55,10 +60,12 @@ fun HomeScreen(
     onAllClick: ((HomeSectionType) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     val playAlbum = onAlbumClick ?: { album: Album -> viewModel.playAlbum(album) }
     val playTrack = onTrackClick ?: { track: Track -> viewModel.playTrack(track) }
     val playPlaylist = onPlaylistClick ?: { playlist: Playlist -> viewModel.playPlaylist(playlist) }
 
+    Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = viewModel::refresh,
@@ -110,10 +117,21 @@ fun HomeScreen(
                         onTrackClick = playTrack,
                         onPlaylistClick = playPlaylist,
                         onAllClick = { onAllClick?.invoke(section.type) },
+                        onAlbumLongClick = { album ->
+                            albumActions = AlbumActionTarget(
+                                id = album.id,
+                                title = album.name,
+                                starred = album.starred != null,
+                            )
+                        },
                     )
                 }
             }
         }
+    }
+    albumActions?.let { target ->
+        AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
+    }
     }
 }
 
@@ -152,6 +170,7 @@ private fun HomeSectionView(
     onTrackClick: (Track) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
     onAllClick: () -> Unit,
+    onAlbumLongClick: (Album) -> Unit,
 ) {
     Column {
         SectionHeader(
@@ -169,6 +188,7 @@ private fun HomeSectionView(
                         album = album,
                         onAlbumClick = onAlbumClick,
                         artworkUrl = artworkUrl(album.coverArt),
+                        onLongClick = { onAlbumLongClick(album) },
                     )
                 }
             }

@@ -20,6 +20,7 @@ data class AlbumUiState(
     val name: String = "",
     val artist: String? = null,
     val coverArt: String? = null,
+    val starred: Boolean = false,
     val songs: List<Song> = emptyList(),
     val error: String? = null,
 )
@@ -48,6 +49,7 @@ class AlbumViewModel @Inject constructor(
                         name = album.name,
                         artist = album.artist,
                         coverArt = album.coverArt,
+                        starred = album.starred != null,
                         songs = album.song,
                     )
                 }
@@ -65,6 +67,19 @@ class AlbumViewModel @Inject constructor(
     fun shuffle() {
         val tracks = _state.value.songs.map { it.toPlaybackTrack() }.shuffled()
         if (tracks.isNotEmpty()) playerController.play(tracks)
+    }
+
+    fun toggleStar() {
+        viewModelScope.launch {
+            val starred = _state.value.starred
+            runCatching {
+                val client = clientFactory.get() ?: error("Нет сессии")
+                if (starred) client.unstar(albumIds = listOf(albumId))
+                else client.star(albumIds = listOf(albumId))
+            }.onSuccess {
+                _state.update { it.copy(starred = !starred) }
+            }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
+        }
     }
 
     fun coverArtUrl(id: String?, size: Int = 400): String? =

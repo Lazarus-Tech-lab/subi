@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,11 +59,18 @@ fun CatalogDetailScreen(
     onBack: () -> Unit,
     loading: Boolean,
     error: String?,
+    showTitleInTopBar: Boolean = true,
+    starred: Boolean = false,
+    onToggleStar: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    if (showTitleInTopBar) {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -86,7 +95,23 @@ fun CatalogDetailScreen(
                                 modifier = Modifier.size(200.dp),
                             )
                             Spacer(Modifier.height(12.dp))
-                            Text(title, style = MaterialTheme.typography.headlineSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (onToggleStar != null) {
+                                    IconButton(onClick = onToggleStar) {
+                                        Icon(
+                                            if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            contentDescription = if (starred) "Убрать из избранного" else "В избранное",
+                                            tint = if (starred) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                             if (subtitle != null) {
                                 Text(
                                     subtitle,

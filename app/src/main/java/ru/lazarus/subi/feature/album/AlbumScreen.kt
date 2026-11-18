@@ -30,5 +30,8 @@ fun AlbumScreen(
         onBack = onBack,
         loading = state.loading,
         error = state.error,
+        showTitleInTopBar = false,
+        starred = state.starred,
+        onToggleStar = viewModel::toggleStar,
     )
 }
