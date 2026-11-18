@@ -23,6 +23,7 @@ data class ArtistUiState(
     val coverArt: String? = null,
     val albums: List<Album> = emptyList(),
     val topSongs: List<Child> = emptyList(),
+    val starred: Boolean = false,
     val error: String? = null,
 )
 
@@ -57,6 +58,7 @@ class ArtistViewModel @Inject constructor(
                         coverArt = artist.coverArt,
                         albums = artist.album,
                         topSongs = top,
+                        starred = artist.starred != null,
                     )
                 }
             } catch (e: Exception) {
@@ -86,6 +88,20 @@ class ArtistViewModel @Inject constructor(
     }
 
     /** URL обложки для Coil. */
+    /** Поставить/снять звезду артисту (Subsonic `star/unstar`). */
+    fun toggleStar() {
+        viewModelScope.launch {
+            val starred = _state.value.starred
+            runCatching {
+                val client = clientFactory.get() ?: error("Нет сессии")
+                if (starred) client.unstar(artistIds = listOf(artistId))
+                else client.star(artistIds = listOf(artistId))
+            }.onSuccess {
+                _state.update { it.copy(starred = !starred) }
+            }.onFailure { android.util.Log.w("SubiArtist", "star: ${it.message}") }
+        }
+    }
+
     fun coverArtUrl(id: String?, size: Int = 300): String? =
         clientFactory.coverArtUrl(id, size, signed = false)
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -64,6 +65,7 @@ private fun Artwork(
     if (model == null) {
         Box(
             modifier = modifier
+                .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest, shape),
             contentAlignment = Alignment.Center,
         ) {
@@ -77,13 +79,16 @@ private fun Artwork(
         return
     }
 
+    // Используем SingletonImageLoader для кэширования (уже настроен через Hilt)
     AsyncImage(
         model = model,
         contentDescription = contentDescription,
         modifier = modifier
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, shape),
         contentScale = contentScale,
         placeholder = placeholder,
         error = placeholder,
+        // Используем SingletonImageLoader для кэширования
     )
 }

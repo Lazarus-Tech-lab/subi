@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.lazarus.subi.R
@@ -97,14 +98,20 @@ fun CatalogDetailScreen(
                                 modifier = Modifier.size(200.dp),
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.fillMaxWidth()) {
                                 Text(
-                                    title,
+                                    text = title,
                                     style = MaterialTheme.typography.headlineSmall,
-                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth(),
                                 )
                                 if (onToggleStar != null) {
-                                    IconButton(onClick = onToggleStar) {
+                                    IconButton(
+                                        onClick = onToggleStar,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    ) {
                                         Icon(
                                             if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             contentDescription = if (starred) "Убрать из избранного" else "В избранное",

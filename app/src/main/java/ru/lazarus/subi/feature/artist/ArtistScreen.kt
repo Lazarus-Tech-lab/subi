@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -99,7 +102,27 @@ fun ArtistScreen(
                                 )
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text(state.name, style = MaterialTheme.typography.headlineSmall)
+                            Box(Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = state.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth(),
+                                )
+                                IconButton(
+                                    onClick = viewModel::toggleStar,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                ) {
+                                    Icon(
+                                        if (state.starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                        contentDescription = if (state.starred) "Убрать из избранного" else "В избранное",
+                                        tint = if (state.starred) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { viewModel.playTopSongs() }) {

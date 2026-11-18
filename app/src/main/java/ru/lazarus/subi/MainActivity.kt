@@ -5,7 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,9 +31,25 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+
+            // Иконки статус-бара должны соответствовать нашей теме, а не системной
+            StatusBarIcons(darkTheme = darkTheme)
+
             SubiTheme(darkTheme = darkTheme, dynamicColor = settings.dynamicColor) {
                 SubiAppNav()
             }
         }
+    }
+}
+
+@Composable
+private fun StatusBarIcons(darkTheme: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(darkTheme) {
+        val activity = view.context as ComponentActivity
+        val controller = WindowCompat.getInsetsController(activity.window, view)
+        // false = светлые иконки на тёмном фоне
+        controller?.isAppearanceLightStatusBars = !darkTheme
+        controller?.isAppearanceLightNavigationBars = !darkTheme
     }
 }

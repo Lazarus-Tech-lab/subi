@@ -231,7 +231,7 @@ private fun FavoritesContent(
         // ─── Скачанные альбомы и плейлисты ─────────────────────────────
         if (state.downloadedAlbums.isNotEmpty()) {
             item {
-                SectionTitle("Скачанные альбомы")
+                SectionTitle(if (state.onlyDownloaded) "Альбомы" else "Скачанные альбомы")
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -251,7 +251,7 @@ private fun FavoritesContent(
         }
         if (state.downloadedPlaylists.isNotEmpty()) {
             item {
-                SectionTitle("Скачанные плейлисты")
+                SectionTitle(if (state.onlyDownloaded) "Плейлисты" else "Скачанные плейлисты")
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,6 +264,24 @@ private fun FavoritesContent(
                             subtitle = "${playlist.trackCount} треков",
                             artworkUrl = viewModel.coverArtUrl(playlist.coverArt, COVER_ART_SIZE),
                             onClick = { onPlaylistClick(playlist.id) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // В режиме «только скачанное» альбомы должны быть видны так же,
+        // как в онлайне — даже если реестр загрузок ещё пуст
+        if (state.onlyDownloaded && state.downloadedAlbums.isEmpty() && state.albums.isNotEmpty()) {
+            item { SectionTitle("Альбомы") }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(state.albums, key = { _, a -> "offline_album_${a.id}" }) { _, album ->
+                        CoverTile(
+                            title = album.name,
+                            subtitle = album.artist,
+                            artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
+                            onClick = { onAlbumClick(album.id) },
                         )
                     }
                 }
