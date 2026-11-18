@@ -1,6 +1,7 @@
 package ru.lazarus.subi.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 
 /**
@@ -28,4 +29,14 @@ interface MusicCacheRepository {
 
     /** Удалить трек из кэша (файл + запись в БД). */
     suspend fun remove(id: String)
+
+    /** Загруженные альбомы и плейлисты. */
+    fun downloadedAlbums(): Flow<List<DownloadedCollection>>
+    fun downloadedPlaylists(): Flow<List<DownloadedCollection>>
+
+    /** Отметить коллекцию как загруженную. */
+    suspend fun markCollection(collection: DownloadedCollection)
+
+    /** Удалить коллекцию из реестра. */
+    suspend fun removeCollection(id: String)
 }

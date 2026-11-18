@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,9 @@ import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.feature.album.AlbumActionTarget
 import ru.lazarus.subi.feature.album.AlbumActionsSheet
+import ru.lazarus.subi.feature.playlist.PlaylistActionTarget
+import ru.lazarus.subi.feature.playlist.PlaylistActionsSheet
+import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Playlist
@@ -85,6 +89,8 @@ fun FavoritesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
+    var playlistActions by remember { mutableStateOf<PlaylistActionTarget?>(null) }
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -146,11 +152,21 @@ fun FavoritesScreen(
                             starred = true,
                         )
                     },
+                    onPlaylistLongClick = { playlist ->
+                        playlistActions = PlaylistActionTarget(playlist.id, playlist.name)
+                    },
                 )
             }
 
             albumActions?.let { target ->
                 AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
+            }
+            playlistActions?.let { target ->
+                PlaylistActionsSheet(
+                    target = target,
+                    onDownload = { FavoriteCacheService.startPlaylist(context, target.id) },
+                    onDismiss = { playlistActions = null },
+                )
             }
         }
     }
@@ -165,6 +181,7 @@ private fun FavoritesContent(
     onAlbumClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
     onAlbumLongClick: (Album) -> Unit,
+    onPlaylistLongClick: (ru.lazarus.subi.subsonic.Playlist) -> Unit,
 ) {
     val songs = if (state.onlyDownloaded) {
         state.songs.filter { it.id in state.downloadedIds }
@@ -204,6 +221,49 @@ private fun FavoritesContent(
                             subtitle = "${p.songCount} треков",
                             artworkUrl = viewModel.coverArtUrl(p.coverArt, COVER_ART_SIZE),
                             onClick = { onPlaylistClick(p.id) },
+                            onLongClick = { onPlaylistLongClick(p) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // ─── Скачанные альбомы и плейлисты ─────────────────────────────
+        if (state.downloadedAlbums.isNotEmpty()) {
+            item {
+                SectionTitle("Скачанные альбомы")
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(
+                        state.downloadedAlbums,
+                        key = { _, a -> "dl_album_${a.id}" },
+                    ) { _, album ->
+                        CoverTile(
+                            title = album.name,
+                            subtitle = "${album.trackCount} треков",
+                            artworkUrl = viewModel.coverArtUrl(album.coverArt, COVER_ART_SIZE),
+                            onClick = { onAlbumClick(album.id) },
+                        )
+                    }
+                }
+            }
+        }
+        if (state.downloadedPlaylists.isNotEmpty()) {
+            item {
+                SectionTitle("Скачанные плейлисты")
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(
+                        state.downloadedPlaylists,
+                        key = { _, p -> "dl_playlist_${p.id}" },
+                    ) { _, playlist ->
+                        CoverTile(
+                            title = playlist.name,
+                            subtitle = "${playlist.trackCount} треков",
+                            artworkUrl = viewModel.coverArtUrl(playlist.coverArt, COVER_ART_SIZE),
+                            onClick = { onPlaylistClick(playlist.id) },
                         )
                     }
                 }

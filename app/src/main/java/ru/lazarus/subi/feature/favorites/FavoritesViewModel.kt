@@ -19,6 +19,7 @@ import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import kotlinx.coroutines.flow.collectLatest
+import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
@@ -47,6 +48,9 @@ data class FavoritesUiState(
     val playlists: List<Playlist> = emptyList(),
     /** id скачанных треков. */
     val downloadedIds: Set<String> = emptySet(),
+    /** Скачанные альбомы и плейлисты. */
+    val downloadedAlbums: List<DownloadedCollection> = emptyList(),
+    val downloadedPlaylists: List<DownloadedCollection> = emptyList(),
     /** Показывать только скачанное. */
     val onlyDownloaded: Boolean = false,
     val error: String? = null,
@@ -79,6 +83,14 @@ class FavoritesViewModel @Inject constructor(
             musicCache.cachedTracks()
                 .map { tracks -> tracks.map { it.id }.toSet() }
                 .collectLatest { ids -> _state.update { it.copy(downloadedIds = ids) } }
+        }
+        viewModelScope.launch {
+            musicCache.downloadedAlbums()
+                .collectLatest { list -> _state.update { it.copy(downloadedAlbums = list) } }
+        }
+        viewModelScope.launch {
+            musicCache.downloadedPlaylists()
+                .collectLatest { list -> _state.update { it.copy(downloadedPlaylists = list) } }
         }
         refresh()
     }

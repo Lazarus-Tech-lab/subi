@@ -308,7 +308,7 @@ fun PlayerScreen(
             ) {
                 IconButton(onClick = onQueueClick) {
                     Icon(
-                        painter = painterResource(R.mipmap.ic_launcher),
+                        painter = painterResource(R.drawable.app_icon),
                         contentDescription = "Очередь",
                     )
                 }

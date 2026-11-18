@@ -13,10 +13,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
+import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
+import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 
@@ -32,6 +35,7 @@ import ru.lazarus.subi.domain.repository.MusicCacheRepository
 class MusicCacheRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: CachedTrackDao,
+    private val collectionsDao: DownloadedCollectionDao,
     private val clientFactory: SubsonicClientFactory,
     private val settingsStore: SettingsStore,
 ) : MusicCacheRepository {
@@ -154,6 +158,34 @@ class MusicCacheRepositoryImpl @Inject constructor(
         }
         dao.delete(id)
     }
+
+    override fun downloadedAlbums(): Flow<List<DownloadedCollection>> =
+        collectionsDao.observeByType("album").map { items -> items.map { it.toDomain() } }
+
+    override fun downloadedPlaylists(): Flow<List<DownloadedCollection>> =
+        collectionsDao.observeByType("playlist").map { items -> items.map { it.toDomain() } }
+
+    override suspend fun markCollection(collection: DownloadedCollection) {
+        collectionsDao.insert(
+            DownloadedCollectionEntity(
+                id = collection.id,
+                type = if (collection.isAlbum) "album" else "playlist",
+                name = collection.name,
+                coverArt = collection.coverArt,
+                trackCount = collection.trackCount,
+            ),
+        )
+    }
+
+    override suspend fun removeCollection(id: String) = collectionsDao.delete(id)
+
+    private fun DownloadedCollectionEntity.toDomain() = DownloadedCollection(
+        id = id,
+        name = name,
+        coverArt = coverArt,
+        trackCount = trackCount,
+        isAlbum = type == "album",
+    )
 
     private suspend fun commit(track: PlaybackTrack, path: String, size: Long) {
         dao.insert(
