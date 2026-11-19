@@ -1,13 +1,9 @@
 package ru.lazarus.subi.core.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,13 +174,7 @@ fun SubiRoot() {
             bottomBar = {
                 Column {
                     // Мини-плеер внизу экрана — прямо над нижней навигацией (docs/UX.md §1.2)
-                    AnimatedVisibility(
-                        visible = playerState.hasQueue && !miniHidden && !playerOpen,
-                        enter = fadeIn(animationSpec = tween(180)) +
-                            scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
-                        exit = fadeOut(animationSpec = tween(120)) +
-                            scaleOut(targetScale = 0.9f, animationSpec = tween(120)),
-                    ) {
+                    if (playerState.hasQueue && !miniHidden && !playerOpen) {
                         MiniPlayer(
                             state = playerUiState,
                             onClick = { playerOpen = true },
@@ -235,23 +225,11 @@ fun SubiRoot() {
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
-                // Единая анимация для всех экранов (включая табы Поиск/Избранное)
-                enterTransition = {
-                    fadeIn(animationSpec = tween(180)) +
-                        scaleIn(initialScale = 0.9f, animationSpec = tween(180))
-                },
-                exitTransition = {
-                    fadeOut(animationSpec = tween(120)) +
-                        scaleOut(targetScale = 0.9f, animationSpec = tween(120))
-                },
-                popEnterTransition = {
-                    fadeIn(animationSpec = tween(180)) +
-                        scaleIn(initialScale = 0.9f, animationSpec = tween(180))
-                },
-                popExitTransition = {
-                    fadeOut(animationSpec = tween(120)) +
-                        scaleOut(targetScale = 0.9f, animationSpec = tween(120))
-                },
+                // Анимации переходов отключены полностью
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
@@ -323,16 +301,13 @@ fun SubiRoot() {
             )
         }
 
-        // Полноэкранный плеер (docs/UX.md §1.3)
-        AnimatedVisibility(
-            visible = playerOpen && playerState.hasQueue,
-            enter = fadeIn(animationSpec = tween(180)) +
-                scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(120)) +
-                scaleOut(targetScale = 0.9f, animationSpec = tween(120)),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            if (queueOpen) {
+        // Полноэкранный плеер (docs/UX.md §1.3) — без анимации
+        if (playerOpen && playerState.hasQueue) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (queueOpen) {
                 QueueScreen(
                     state = playerState,
                     artworkUrl = { track -> playerViewModel.artworkUrl(track.coverArt) },
@@ -357,6 +332,7 @@ fun SubiRoot() {
                     onQueueClick = { queueOpen = true },
                     cover = currentCover,
                 )
+            }
             }
         }
     }
