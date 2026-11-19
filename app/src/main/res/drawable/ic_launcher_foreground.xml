@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- SVG 24x24 -> 108dp: scale 3, отступ по центру 18dp -->
+    <group
+        android:scaleX="3"
+        android:scaleY="3"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#E3E3E3"
+            android:pathData="M16,20q-1.25,0-2.13-0.88T13,17t0.88-2.13T16,14q0.28,0 0.53,0.04T17,14.2V6h5V8H19v9q0,1.25-0.88,2.13T16,20ZM3,16V14h8v2H3Zm0-4V10H15v2H3ZM3,8V6H15V8H3Z" />
+    </group>
+</vector>
