@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -429,12 +428,6 @@ fun MiniPlayer(
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Следующий")
                 }
             }
-            LinearProgressIndicator(
-                progress = { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-            )
         }
     }
 }
