@@ -235,7 +235,23 @@ fun SubiRoot() {
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
-                // Используем стандартные анимации Compose Navigation
+                // Единая анимация для всех экранов (включая табы Поиск/Избранное)
+                enterTransition = {
+                    fadeIn(animationSpec = tween(180)) +
+                        scaleIn(initialScale = 0.9f, animationSpec = tween(180))
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(120)) +
+                        scaleOut(targetScale = 0.9f, animationSpec = tween(120))
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(180)) +
+                        scaleIn(initialScale = 0.9f, animationSpec = tween(180))
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(120)) +
+                        scaleOut(targetScale = 0.9f, animationSpec = tween(120))
+                },
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
