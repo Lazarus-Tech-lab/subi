@@ -3,12 +3,9 @@ package ru.lazarus.subi.core.navigation
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -230,11 +227,11 @@ fun SubiRoot() {
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
-                // Простой горизонтальный сдвиг вместо масштабирования «вдаль»
-                enterTransition = { slideInHorizontally(initialOffsetX = { it }) },
-                exitTransition = { slideOutHorizontally(targetOffsetX = { -it / 3 }) },
-                popEnterTransition = { slideInHorizontally(initialOffsetX = { -it / 3 }) },
-                popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) },
+                // Мягкий кросс-фейд без движения и масштабирования
+                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(120)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                popExitTransition = { fadeOut(animationSpec = tween(120)) },
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
@@ -309,8 +306,8 @@ fun SubiRoot() {
         // Полноэкранный плеер (docs/UX.md §1.3)
         AnimatedVisibility(
             visible = playerOpen && playerState.hasQueue,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            enter = fadeIn(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(120)),
             modifier = Modifier.align(Alignment.Center),
         ) {
             if (queueOpen) {
