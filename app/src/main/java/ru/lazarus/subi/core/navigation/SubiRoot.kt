@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -176,7 +178,13 @@ fun SubiRoot() {
             bottomBar = {
                 Column {
                     // Мини-плеер внизу экрана — прямо над нижней навигацией (docs/UX.md §1.2)
-                    if (playerState.hasQueue && !miniHidden && !playerOpen) {
+                    AnimatedVisibility(
+                        visible = playerState.hasQueue && !miniHidden && !playerOpen,
+                        enter = fadeIn(animationSpec = tween(180)) +
+                            scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
+                        exit = fadeOut(animationSpec = tween(120)) +
+                            scaleOut(targetScale = 0.9f, animationSpec = tween(120)),
+                    ) {
                         MiniPlayer(
                             state = playerUiState,
                             onClick = { playerOpen = true },
@@ -302,8 +310,10 @@ fun SubiRoot() {
         // Полноэкранный плеер (docs/UX.md §1.3)
         AnimatedVisibility(
             visible = playerOpen && playerState.hasQueue,
-            enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(120)),
+            enter = fadeIn(animationSpec = tween(180)) +
+                scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(120)) +
+                scaleOut(targetScale = 0.9f, animationSpec = tween(120)),
             modifier = Modifier.align(Alignment.Center),
         ) {
             if (queueOpen) {
