@@ -227,11 +227,7 @@ fun SubiRoot() {
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.padding(innerPadding),
-                // Мягкий кросс-фейд без движения и масштабирования
-                enterTransition = { fadeIn(animationSpec = tween(180)) },
-                exitTransition = { fadeOut(animationSpec = tween(120)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
-                popExitTransition = { fadeOut(animationSpec = tween(120)) },
+                // Используем стандартные анимации Compose Navigation
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
