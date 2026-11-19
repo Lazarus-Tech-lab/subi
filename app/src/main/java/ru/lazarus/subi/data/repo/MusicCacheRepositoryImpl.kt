@@ -9,9 +9,11 @@ import java.io.File
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
@@ -47,21 +49,28 @@ class MusicCacheRepositoryImpl @Inject constructor(
     override fun cachedTracks(): Flow<List<PlaybackTrack>> =
         dao.observeAll().map { items -> items.map { it.toPlaybackTrack() } }
 
-    override suspend fun isCached(id: String): Boolean = dao.count(id) > 0
+    override suspend fun isCached(id: String): Boolean = withContext(Dispatchers.IO) {
+        dao.count(id) > 0
+    }
 
     override suspend fun ensureCached(track: PlaybackTrack) {
         if (!isCached(track.id)) runCatching { download(track) }
     }
 
-    override suspend fun localUri(id: String): String? {
-        val entity = dao.get(id) ?: return null
+    override suspend fun localUri(id: String): String? = withContext(Dispatchers.IO) {
+        val entity = dao.get(id) ?: return@withContext null
         val stored = entity.filePath
-        if (stored.startsWith("content://")) return stored
+        if (stored.startsWith("content://")) return@withContext stored
         val file = File(stored)
-        return if (file.exists() && file.length() > 0) file.toURI().toString() else null
+        if (file.exists() && file.length() > 0) file.toURI().toString() else null
     }
 
-    override suspend fun download(track: PlaybackTrack) {
+    /** Сеть и диск — только на IO, иначе главный поток «залипает». */
+    override suspend fun download(track: PlaybackTrack) = withContext(Dispatchers.IO) {
+        downloadBlocking(track)
+    }
+
+    private suspend fun downloadBlocking(track: PlaybackTrack) {
         val client = clientFactory.get()
             ?: error("Нет активной сессии сервера — скачивание невозможно")
 
@@ -144,8 +153,8 @@ class MusicCacheRepositoryImpl @Inject constructor(
         commit(track, finalFile.absolutePath, finalFile.length())
     }
 
-    override suspend fun remove(id: String) {
-        val entity = dao.get(id) ?: return
+    override suspend fun remove(id: String) = withContext(Dispatchers.IO) {
+        val entity = dao.get(id) ?: return@withContext
         if (entity.filePath.startsWith("content://")) {
             runCatching {
                 DocumentsContract.deleteDocument(

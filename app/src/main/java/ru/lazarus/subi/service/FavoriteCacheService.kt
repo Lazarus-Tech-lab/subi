@@ -37,7 +37,8 @@ class FavoriteCacheService : Service() {
     @Inject lateinit var clientFactory: SubsonicClientFactory
     @Inject lateinit var musicCache: MusicCacheRepository
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Загрузка — сетевой/дисковый IO, главный поток должен оставаться свободным
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var cancelled = false
 
     override fun onCreate() {
