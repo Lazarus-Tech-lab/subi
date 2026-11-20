@@ -108,9 +108,9 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(pendingIntent())
             .setCallback(sessionCallback)
-            // SLOT_BACK / SLOT_FORWARD подменяют «предыдущий»/«следующий» в
-            // компактной нотификации: в строке состояния видны ♥, play/pause и ✕
-            .setMediaButtonPreferences(listOf(likeButton(), stopButton()))
+            // Compact view: prev / play-pause / next. В развёрнутом виде
+            // справа добавляются ♥ и ✕
+            .setMediaButtonPreferences(notificationButtons())
             .build()
     }
 
@@ -178,6 +178,22 @@ class PlaybackService : MediaSessionService() {
         stopSelf()
     }
 
+    /** prev / play-pause / next (compact) + like / stop (overflow, справа). */
+    private fun notificationButtons(): List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .setDisplayName(getString(R.string.player_previous))
+            .setSlots(CommandButton.SLOT_BACK)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .setDisplayName(getString(R.string.player_next))
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build(),
+        likeButton(),
+        stopButton(),
+    )
+
     private fun likeButton(): CommandButton = CommandButton.Builder(
         if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED,
     )
@@ -185,17 +201,17 @@ class PlaybackService : MediaSessionService() {
         .setDisplayName(getString(
             if (liked) R.string.player_remove_favorite else R.string.player_add_favorite,
         ))
-        .setSlots(CommandButton.SLOT_BACK)
+        .setSlots(CommandButton.SLOT_OVERFLOW)
         .build()
 
     private fun stopButton(): CommandButton = CommandButton.Builder(CommandButton.ICON_STOP)
         .setSessionCommand(SessionCommand(STOP, Bundle.EMPTY))
         .setDisplayName(getString(R.string.player_stop))
-        .setSlots(CommandButton.SLOT_FORWARD)
+        .setSlots(CommandButton.SLOT_OVERFLOW)
         .build()
 
     private fun refreshNotificationButtons() {
-        mediaSession?.setMediaButtonPreferences(listOf(likeButton(), stopButton()))
+        mediaSession?.setMediaButtonPreferences(notificationButtons())
     }
 
     /** Клиент подписывается на extras, чтобы сердечко в UI не расходилось с нотификацией. */

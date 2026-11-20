@@ -116,6 +116,13 @@ class SubsonicClientTest {
     }
 
     @Test
+    fun `parseEnvelope unwraps artistInfo2 biography`() {
+        val body = """{"subsonic-response":{"status":"ok","version":"1.16.1","artistInfo2":{"biography":"The Suicideboys are a rap duo","musicBrainzId":"x","similarArtist":[]}}}"""
+        val result = parseEnvelope<ArtistInfo2Payload>(json, body, ArtistInfo2Payload::class.java)
+        assertEquals("The Suicideboys are a rap duo", result.biography)
+    }
+
+    @Test
     fun `parseEnvelope throws SubsonicException on failed status`() {
         val body = """{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong credentials"},"version":"1.16.1"}}"""
         try {

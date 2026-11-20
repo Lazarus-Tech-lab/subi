@@ -59,6 +59,7 @@ class ArtistViewModel @Inject constructor(
                 // Биография — необязательная часть: без агентов Navidrome
                 // возвращает пустую строку, ошибку просто игнорируем
                 val bio = runCatching { client.getArtistInfo2(artistId).biography }
+                    .onFailure { android.util.Log.w("SubiArtist", "Биография: ${it.message}") }
                     .getOrNull()
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }

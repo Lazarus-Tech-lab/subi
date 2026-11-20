@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -341,21 +342,39 @@ fun PlayerScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Нижняя строка: текст песни и очередь
+            // Второй ряд действий: избранное, текст песни, очередь
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onToggleLike) {
+                    Icon(
+                        imageVector = if (state.isLiked) Icons.Rounded.Favorite
+                        else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "В избранное",
+                        tint = if (state.isLiked) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = {
                     showLyrics = true
                     onLyricsClick()
                 }) {
-                    Icon(Icons.Rounded.Lyrics, contentDescription = "Текст песни")
+                    Icon(
+                        Icons.Rounded.Lyrics,
+                        contentDescription = "Текст песни",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 IconButton(onClick = onQueueClick) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Очередь")
+                    Icon(
+                        Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = "Очередь",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -393,7 +412,7 @@ private fun LyricsSheet(
             }
 
             lyrics.lines.isNotEmpty() -> LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 itemsIndexed(lyrics.lines) { index, line ->

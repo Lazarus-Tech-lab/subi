@@ -82,7 +82,10 @@ class PlayerViewModel @Inject constructor(
                         }
                     }
                 }
-            }.getOrElse { error -> LyricsUiState(error = error.message ?: "Ошибка загрузки") }
+            }.getOrElse { error ->
+                android.util.Log.w("SubiLyrics", "Не удалось загрузить текст: ${error.message}")
+                LyricsUiState(error = error.message ?: "Ошибка загрузки")
+            }
             // Не перезаписываем результат, если за время запроса сменился трек
             if (state.value.current?.id == track.id) _lyrics.value = result
         }

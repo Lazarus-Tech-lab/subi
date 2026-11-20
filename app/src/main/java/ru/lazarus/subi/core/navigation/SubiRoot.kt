@@ -282,7 +282,10 @@ fun SubiRoot() {
                     Routes.ALBUM,
                     arguments = listOf(navArgument("albumId") { nullable = true }),
                 ) { entry ->
-                    AlbumScreen(onBack = { navController.popBackStack() })
+                    AlbumScreen(
+                        onBack = { navController.popBackStack() },
+                        onArtistClick = { navController.navigate(Routes.artist(it)) },
+                    )
                 }
                 composable(
                     Routes.PLAYLIST,

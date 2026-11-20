@@ -65,6 +65,8 @@ fun CatalogDetailScreen(
     showTitleInTopBar: Boolean = true,
     starred: Boolean = false,
     onToggleStar: (() -> Unit)? = null,
+    /** Тап по имени исполнителя в подзаголовке — переход на его страницу. */
+    onArtistClick: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
@@ -128,9 +130,15 @@ fun CatalogDetailScreen(
                             }
                             if (subtitle != null) {
                                 Text(
-                                    subtitle,
+                                    text = subtitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (onArtistClick != null) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = if (onArtistClick != null) {
+                                        Modifier.clickable(onClick = onArtistClick)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                             }
                             Spacer(Modifier.height(12.dp))

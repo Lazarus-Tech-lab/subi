@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun AlbumScreen(
     onBack: () -> Unit,
+    onArtistClick: (String) -> Unit = {},
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -31,6 +32,7 @@ fun AlbumScreen(
         loading = state.loading,
         error = state.error,
         showTitleInTopBar = false,
+        onArtistClick = state.artistId?.let { id -> { onArtistClick(id) } },
         starred = state.starred,
         onToggleStar = viewModel::toggleStar,
     )
