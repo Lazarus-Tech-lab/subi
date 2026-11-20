@@ -64,6 +64,7 @@ private fun resultsElement(response: JsonObject): JsonElement {
         "playlists", "playlist", "album", "artist", "artists", "genres",
         "song", "nowPlaying", "license", "musicFolders", "indexes", "directory",
         "artistInfo", "artistInfo2", "albumInfo", "similarSongs", "similarSongs2",
+        "lyrics", "lyricsList",
         "podcasts", "internetRadioStations", "users", "user", "bookmarks",
     )
     return keys.firstNotNullOfOrNull { response[it] } ?: response

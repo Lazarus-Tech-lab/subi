@@ -97,7 +97,13 @@ class SubsonicCoverArtFetcher(
         private val sessionStore: SessionStore,
         private val okHttpClient: OkHttpClient,
     ) : Fetcher.Factory<Uri> {
-        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher =
-            SubsonicCoverArtFetcher(sessionStore, okHttpClient, data, options)
+        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+            // Локальные обложки из CoverCache (file://) отдаём штатному
+            // Coil-фетчеру: он умеет читать файлы, а наш fetcher добавил бы
+            // к file-URI query авторизации и сломал путь.
+            val scheme = data.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return null
+            return SubsonicCoverArtFetcher(sessionStore, okHttpClient, data, options)
+        }
     }
 }

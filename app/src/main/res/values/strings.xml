@@ -95,6 +95,9 @@
     <string name="player_repeat_one">Повтор одного трека</string>
     <string name="player_add_favorite">В избранное</string>
     <string name="player_remove_favorite">Убрать из избранного</string>
+    <string name="player_stop">Остановить и закрыть плеер</string>
+    <string name="home_random_artist">Случайный исполнитель</string>
+    <string name="home_customize">Настроить главную</string>
     <string name="player_empty_queue">Очередь пуста</string>
     <!-- Офлайн-кэш музыки (docs/PLAN.md, фаза 6) -->
     <string name="player_download">Скачать трек</string>

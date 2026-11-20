@@ -365,6 +365,28 @@ data class LyricsPayload(
     val value: String? = null,
 )
 
+/** OpenSubsonic `getLyricsBySongId` — структурированные (синхронизированные) лирики. */
+@Serializable
+data class LyricsListPayload(
+    val structuredLyrics: List<StructuredLyrics> = emptyList(),
+)
+
+@Serializable
+data class StructuredLyrics(
+    val display: String? = null,
+    val externalUrl: String? = null,
+    val lang: String? = null,
+    val line: List<LyricsLine> = emptyList(),
+    val synced: Boolean = false,
+)
+
+@Serializable
+data class LyricsLine(
+    /** Смещение от начала трека в миллисекундах. */
+    val start: Long? = null,
+    val value: String = "",
+)
+
 // ─── Video ────────────────────────────────────────────────────────────────
 
 @Serializable

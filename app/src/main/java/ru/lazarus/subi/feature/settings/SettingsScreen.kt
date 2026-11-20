@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,9 +26,13 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,6 +50,8 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val folderError by viewModel.folderError.collectAsStateWithLifecycle()
+    val cacheMessage by viewModel.cacheMessage.collectAsStateWithLifecycle()
+    var confirmClearCache by remember { mutableStateOf(false) }
     val treeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? -> if (uri != null) viewModel.useCustomCache(uri) }
@@ -129,8 +136,50 @@ fun SettingsScreen(
                 checked = settings.autoCacheFavorites,
                 onCheckedChange = viewModel::setAutoCacheFavorites,
             )
+            SwitchRow(
+                text = "Кэшировать избранные альбомы",
+                checked = settings.autoCacheFavoriteAlbums,
+                onCheckedChange = viewModel::setAutoCacheFavoriteAlbums,
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { confirmClearCache = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Очистить кэш")
+            }
+            if (cacheMessage != null) {
+                Text(
+                    text = cacheMessage!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            title = { Text("Очистить кэш?") },
+            text = {
+                Text(
+                    "Будут удалены все скачанные треки, обложки и данные альбомов. " +
+                        "Приложение продолжит работать с сервером.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearCache = false
+                    viewModel.clearAllCache()
+                }) { Text("Очистить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCache = false }) { Text("Отмена") }
+            },
+        )
     }
 }
 

@@ -11,7 +11,7 @@ import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 @Dao
 interface CachedTrackDao {
 
-    @Query("SELECT * FROM cached_tracks ORDER BY downloadedAt DESC")
+    @Query("SELECT * FROM cached_tracks ORDER BY downloadedAt ASC")
     fun observeAll(): Flow<List<CachedTrackEntity>>
 
     @Query("SELECT * FROM cached_tracks WHERE id = :id")
@@ -22,6 +22,15 @@ interface CachedTrackDao {
 
     @Query("DELETE FROM cached_tracks WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM cached_tracks")
+    suspend fun clear()
+
+    @androidx.room.Update
+    suspend fun update(track: CachedTrackEntity)
+
+    @Query("SELECT * FROM cached_tracks")
+    suspend fun all(): List<CachedTrackEntity>
 
     @Query("SELECT COUNT(*) FROM cached_tracks WHERE id = :id")
     suspend fun count(id: String): Int

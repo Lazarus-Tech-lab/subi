@@ -101,6 +101,21 @@ class SubsonicClientTest {
     }
 
     @Test
+    fun `parseEnvelope unwraps lyrics and lyricsList`() {
+        val plain = """{"subsonic-response":{"status":"ok","version":"1.16.1","lyrics":{"value":"la la"}}}"""
+        assertEquals(
+            "la la",
+            parseEnvelope<LyricsPayload>(json, plain, LyricsPayload::class.java).value,
+        )
+
+        val structured = """{"subsonic-response":{"status":"ok","version":"1.16.1","lyricsList":{"structuredLyrics":[{"lang":"eng","synced":true,"line":[{"start":1200,"value":"Hello"}]}]}}}"""
+        val parsed = parseEnvelope<LyricsListPayload>(json, structured, LyricsListPayload::class.java)
+        assertEquals(1, parsed.structuredLyrics.size)
+        assertEquals(1200L, parsed.structuredLyrics.first().line.first().start)
+        assertEquals("Hello", parsed.structuredLyrics.first().line.first().value)
+    }
+
+    @Test
     fun `parseEnvelope throws SubsonicException on failed status`() {
         val body = """{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong credentials"},"version":"1.16.1"}}"""
         try {

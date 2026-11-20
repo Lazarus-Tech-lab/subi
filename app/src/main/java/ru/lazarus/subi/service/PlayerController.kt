@@ -2,6 +2,7 @@ package ru.lazarus.subi.service
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -30,11 +31,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED
+import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED_TRACK_ID
+import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_STOPPED
+import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_STARRED
 
 /** Период обновления позиции в UI (мс). */
 private const val TICK_INTERVAL_MS = 500L
@@ -61,6 +67,7 @@ class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val musicCache: MusicCacheRepository,
+    private val coverArtResolver: CoverArtResolver,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -226,6 +233,7 @@ class PlayerController @Inject constructor(
                     client.star(ids = listOf(current.id))
                 }
                 tracks = tracks.map { if (it.id == current.id) it.copy(starred = !starred) else it }
+                musicCache.setTrackStarred(current.id, !starred)
                 _state.update { it.copy(items = tracks) }
             } catch (e: Exception) {
                 // Не роняем плеер: звезда вернётся при следующем обновлении
@@ -242,7 +250,7 @@ class PlayerController @Inject constructor(
      * @return `null`, если обложки или сессии нет.
      */
     fun artworkUrl(coverArtId: String?): String? =
-        clientFactory.coverArtUrl(coverArtId, ARTWORK_SIZE, signed = false)
+        coverArtResolver.model(coverArtId, ARTWORK_SIZE)
 
     // ─── Внутреннее ─────────────────────────────────────────────────────────
 
@@ -260,7 +268,10 @@ class PlayerController @Inject constructor(
         }
     }
 
-    private suspend fun toMediaItem(track: PlaybackTrack): MediaItem = MediaItem.Builder()
+    private suspend fun toMediaItem(track: PlaybackTrack): MediaItem {
+        // Обложка текущего трека должна быть доступна и без сети
+        coverArtResolver.ensure(track.coverArt, ARTWORK_SIZE)
+        return MediaItem.Builder()
         .setMediaId(track.id)
         // Скачанный трек играем с диска — работает без сети (docs/PLAN.md, фаза 6)
         .setUri(musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id))
@@ -269,10 +280,18 @@ class PlayerController @Inject constructor(
                 .setTitle(track.title)
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
-                .setArtworkUri(clientFactory.coverArtUrl(track.coverArt, ARTWORK_SIZE)?.let(android.net.Uri::parse))
+                // Для скачанного трека обложка лежит на диске — она нужна
+                // в уведомлении и на экране блокировки без сети
+                .setArtworkUri(
+                    coverArtResolver.model(track.coverArt, ARTWORK_SIZE)
+                        ?.let(android.net.Uri::parse),
+                )
+                // Состояние звезды доступно сервису — для сердца в нотификации
+                .setExtras(Bundle().apply { putBoolean(EXTRA_STARRED, track.starred) })
                 .build(),
         )
         .build()
+    }
 
     /** Скопировать состояние контроллера в [PlayerState]. */
     private fun syncFrom(player: Player) {
@@ -324,6 +343,22 @@ class PlayerController @Inject constructor(
                 tickerJob = null
                 _state.update { it.copy(connected = false) }
             }
+        }
+
+        /** Состояние из нотификации (лайк/стоп) синхронизируем обратно в UI. */
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            super.onExtrasChanged(controller, extras)
+            if (extras.getBoolean(EXTRA_STOPPED, false)) {
+                tracks = emptyList()
+                scrobbledForId = null
+                _state.update { it.copy(items = tracks, currentIndex = -1) }
+                return
+            }
+            val id = extras.getString(EXTRA_LIKED_TRACK_ID) ?: return
+            val liked = extras.getBoolean(EXTRA_LIKED, false)
+            if (tracks.none { it.id == id && it.starred != liked }) return
+            tracks = tracks.map { if (it.id == id) it.copy(starred = liked) else it }
+            _state.update { it.copy(items = tracks) }
         }
     }
 

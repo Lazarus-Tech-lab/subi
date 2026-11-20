@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,6 +44,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -58,10 +62,13 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,12 +80,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import ru.lazarus.subi.feature.player.LyricsUiState
 import java.util.Locale
 
 /** Порог свайпа вниз, закрывающего плеер (px). */
@@ -94,6 +105,8 @@ private const val MINI_HIDE_SWIPE_THRESHOLD = 96f
 data class PlayerUiState(
     val title: String,
     val artist: String,
+    /** Id исполнителя — тап по имени ведёт на его экран (docs/UX.md §1.3). */
+    val artistId: String? = null,
     val positionMs: Long,
     val durationMs: Long,
     val isPlaying: Boolean,
@@ -105,9 +118,12 @@ data class PlayerUiState(
 )
 
 /** Полноэкранный плеер. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
     state: PlayerUiState,
+    lyrics: LyricsUiState = LyricsUiState(),
+    onLyricsClick: () -> Unit = {},
     onCollapse: () -> Unit,
     onMoreClick: () -> Unit,
     onPlayPause: () -> Unit,
@@ -118,12 +134,16 @@ fun PlayerScreen(
     onToggleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onQueueClick: () -> Unit,
+    onArtistClick: (() -> Unit)? = null,
+    /** URL обложки — размытый фон под ней строится из тех же цветов. */
+    artworkUrl: String? = null,
     modifier: Modifier = Modifier,
     cover: @Composable () -> Unit = { CoverPlaceholder() },
 ) {
     // Жесты на обложке: вниз — свернуть, влево/вправо — следующий/предыдущий
     var closeDragY by remember { mutableFloatStateOf(0f) }
     var trackDragX by remember { mutableFloatStateOf(0f) }
+    var showLyrics by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -189,7 +209,26 @@ fun PlayerScreen(
                         )
                     },
             ) {
-                cover()
+                // Размытый фон из цветов обложки — тот же URL, увеличенный и
+                // размытый (docs/UX.md §1.3: обложка с тенью/фоном)
+                if (artworkUrl != null) {
+                    AsyncImage(
+                        model = artworkUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.5f
+                                scaleY = 1.5f
+                                alpha = 0.7f
+                            }
+                            .blur(36.dp),
+                    )
+                }
+                Box(Modifier.fillMaxSize().padding(20.dp)) {
+                    cover()
+                }
             }
 
             Spacer(Modifier.height(32.dp))
@@ -212,6 +251,11 @@ fun PlayerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (onArtistClick != null) {
+                            Modifier.clickable(onClick = onArtistClick)
+                        } else {
+                            Modifier
+                        },
                     )
                     if (state.format != null) {
                         Text(
@@ -297,18 +341,91 @@ fun PlayerScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Нижняя строка: очередь
+            // Нижняя строка: текст песни и очередь
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
+                IconButton(onClick = {
+                    showLyrics = true
+                    onLyricsClick()
+                }) {
+                    Icon(Icons.Rounded.Lyrics, contentDescription = "Текст песни")
+                }
                 IconButton(onClick = onQueueClick) {
                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Очередь")
                 }
             }
         }
+    }
+
+    if (showLyrics) {
+        LyricsSheet(
+            lyrics = lyrics,
+            positionMs = state.positionMs,
+            onDismiss = { showLyrics = false },
+        )
+    }
+}
+
+/** Текст песни — доступен только из полноэкранного плеера. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LyricsSheet(
+    lyrics: LyricsUiState,
+    positionMs: Long,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "Текст песни",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        when {
+            lyrics.loading -> Box(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            lyrics.lines.isNotEmpty() -> LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
+                itemsIndexed(lyrics.lines) { index, line ->
+                    val start = line.start
+                    val nextStart = lyrics.lines.getOrNull(index + 1)?.start ?: Long.MAX_VALUE
+                    val active = start != null && positionMs >= start && positionMs < nextStart
+                    Text(
+                        text = line.value,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                    )
+                }
+            }
+
+            lyrics.plain != null -> Text(
+                text = lyrics.plain!!,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            else -> Text(
+                text = lyrics.error ?: "Текст не найден",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -504,7 +621,13 @@ private fun PlayerScreenPreview() {
 private fun MiniPlayerPreview() {
     MaterialTheme {
         MiniPlayer(
-            state = PlayerUiState("Название трека", "Исполнитель", 72_000, 215_000, true),
+            state = PlayerUiState(
+                title = "Название трека",
+                artist = "Исполнитель",
+                positionMs = 72_000,
+                durationMs = 215_000,
+                isPlaying = true,
+            ),
             onClick = {}, onPlayPause = {}, onNext = {},
         )
     }

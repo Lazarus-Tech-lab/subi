@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,10 @@ data class AppSettings(
     val cacheLocation: CacheLocation = CacheLocation.APP,
     val customCacheUri: String? = null,
     val autoCacheFavorites: Boolean = false,
+    /** Кэшировать целиком избранные альбомы (не только отдельные треки). */
+    val autoCacheFavoriteAlbums: Boolean = false,
+    /** Имена типов секций главной, которые пользователь выключил. */
+    val disabledHomeSections: Set<String> = emptySet(),
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -44,6 +49,8 @@ class SettingsStore @Inject constructor(
                 ?: CacheLocation.APP,
             customCacheUri = prefs[KEY_CACHE_URI],
             autoCacheFavorites = prefs[KEY_AUTO_CACHE] ?: false,
+            autoCacheFavoriteAlbums = prefs[KEY_AUTO_CACHE_ALBUMS] ?: false,
+            disabledHomeSections = prefs[KEY_DISABLED_SECTIONS] ?: emptySet(),
         )
     }
 
@@ -59,6 +66,16 @@ class SettingsStore @Inject constructor(
 
     suspend fun setAutoCacheFavorites(enabled: Boolean) = edit { it[KEY_AUTO_CACHE] = enabled }
 
+    suspend fun setAutoCacheFavoriteAlbums(enabled: Boolean) = edit {
+        it[KEY_AUTO_CACHE_ALBUMS] = enabled
+    }
+
+    /** Включить/выключить секцию главного экрана (docs/UX.md §2.1). */
+    suspend fun setHomeSectionEnabled(typeName: String, enabled: Boolean) = edit { prefs ->
+        val current = prefs[KEY_DISABLED_SECTIONS] ?: emptySet()
+        prefs[KEY_DISABLED_SECTIONS] = if (enabled) current - typeName else current + typeName
+    }
+
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.settingsDataStore.edit(block)
     }
@@ -69,5 +86,7 @@ class SettingsStore @Inject constructor(
         val KEY_CACHE_LOCATION = stringPreferencesKey("cache_location")
         val KEY_CACHE_URI = stringPreferencesKey("cache_tree_uri")
         val KEY_AUTO_CACHE = booleanPreferencesKey("auto_cache_favorites")
+        val KEY_AUTO_CACHE_ALBUMS = booleanPreferencesKey("auto_cache_favorite_albums")
+        val KEY_DISABLED_SECTIONS = stringSetPreferencesKey("disabled_home_sections")
     }
 }

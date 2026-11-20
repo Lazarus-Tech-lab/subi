@@ -310,6 +310,12 @@ interface SubsonicApi {
         @Query("title") title: String? = null,
     ): LyricsPayload
 
+    /** Текст песни по id трека (OpenSubsonic, размеченные строки). */
+    @GET("getLyricsBySongId")
+    suspend fun getLyricsBySongId(
+        @Query("id") id: String,
+    ): LyricsListPayload
+
     /** Аватар пользователя (binary). */
     @GET("getAvatar")
     suspend fun getAvatar(

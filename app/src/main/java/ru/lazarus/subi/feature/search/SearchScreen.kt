@@ -79,10 +79,8 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
 
-    // Автозаполнение: фокусируем поле при открытии экрана
-    LaunchedEffect(Unit) {
-        searchFocusRequester.requestFocus()
-    }
+    // Автофокус при открытии убран: клавиатура появлялась сразу и закрывала
+    // выдачу (docs/UX.md §3.4). Поле фокусируется по тапу.
 
     // Debounced search: ждём 500 мс после последнего ввода,
     // затем выполняем поиск (LaunchedEffect перезапускается при каждом изменении query,

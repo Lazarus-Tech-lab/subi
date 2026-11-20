@@ -14,16 +14,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import ru.lazarus.subi.data.db.dao.CachedAlbumDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
+import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
+import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.subsonic.AlbumWithSongs
 
 /**
  * Реализация офлайн-кэша музыки (docs/PLAN.md, фаза 6).
@@ -37,9 +44,12 @@ import ru.lazarus.subi.domain.repository.MusicCacheRepository
 class MusicCacheRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: CachedTrackDao,
+    private val albumDao: CachedAlbumDao,
     private val collectionsDao: DownloadedCollectionDao,
     private val clientFactory: SubsonicClientFactory,
     private val settingsStore: SettingsStore,
+    private val coverCache: CoverCache,
+    private val json: Json,
 ) : MusicCacheRepository {
 
     private val downloadDir by lazy {
@@ -73,6 +83,10 @@ class MusicCacheRepositoryImpl @Inject constructor(
     private suspend fun downloadBlocking(track: PlaybackTrack) {
         val client = clientFactory.get()
             ?: error("Нет активной сессии сервера — скачивание невозможно")
+
+        // Обложку тоже сохраняем на диск: в офлайне её негде будет загрузить.
+        // Неудачная загрузка обложки не должна ронять скачивание трека.
+        runCatching { coverCache.ensure(track.coverArt, COVER_ART_SIZE) }
 
         val settings = settingsStore.settings.first()
         val name = "${safeName(track.id)}${extensionFor(track)}"
@@ -121,9 +135,11 @@ class MusicCacheRepositoryImpl @Inject constructor(
             client.download(track.id).use { body ->
                 openOutput().use { output -> body.byteStream().use { input -> input.copyTo(output) } }
             }
-        } finally {
-            // Временный файл в папке приложения удаляем при любой ошибке
+        } catch (t: Throwable) {
+            // При ошибке подчищаем временный файл папки приложения;
+            // при успехе он остаётся — переименовываем его ниже.
             if (partialName.isNotEmpty()) File(downloadDir, partialName).delete()
+            throw t
         }
 
         // Для SAF переименовать无法通过 path: создаём итоговый документ и копируем
@@ -147,8 +163,13 @@ class MusicCacheRepositoryImpl @Inject constructor(
         // Папка приложения: переименовываем .part → итоговый файл
         val partial = File(downloadDir, partialName)
         val finalFile = File(target)
-        if (!finalFile.exists() && !partial.renameTo(finalFile)) {
-            error("Не удалось сохранить файл в кэш")
+        when {
+            finalFile.exists() -> partial.delete()
+            partial.renameTo(finalFile) -> Unit
+            else -> {
+                partial.delete()
+                error("Не удалось сохранить файл в кэш")
+            }
         }
         commit(track, finalFile.absolutePath, finalFile.length())
     }
@@ -188,6 +209,46 @@ class MusicCacheRepositoryImpl @Inject constructor(
 
     override suspend fun removeCollection(id: String) = collectionsDao.delete(id)
 
+    override suspend fun saveAlbum(album: AlbumWithSongs) = withContext(Dispatchers.IO) {
+        runCatching {
+            albumDao.insert(CachedAlbumEntity(id = album.id, json = json.encodeToString(album)))
+        }.onFailure { error ->
+            android.util.Log.w("SubiCache", "Не удалось кэшировать альбом ${album.id}: ${error.message}")
+        }
+        Unit
+    }
+
+    override suspend fun cachedAlbum(id: String): AlbumWithSongs? = withContext(Dispatchers.IO) {
+        albumDao.get(id)?.let { entity ->
+            runCatching { json.decodeFromString<AlbumWithSongs>(entity.json) }
+                .getOrNull()
+        }
+    }
+
+    override suspend fun setTrackStarred(id: String, starred: Boolean) = withContext(Dispatchers.IO) {
+        dao.get(id)?.let { dao.update(it.copy(starred = starred)) }
+        Unit
+    }
+
+    override suspend fun updateStarredIds(ids: Set<String>) = withContext(Dispatchers.IO) {
+        dao.all().forEach { track ->
+            val starred = track.id in ids
+            if (track.starred != starred) dao.update(track.copy(starred = starred))
+        }
+    }
+
+    override suspend fun clearAll() = withContext(Dispatchers.IO) {
+        runCatching {
+            if (downloadDir.exists()) downloadDir.deleteRecursively()
+            downloadDir.mkdirs()
+        }.onFailure { error ->
+            android.util.Log.w("SubiCache", "Очистка аудиофайлов: ${error.message}")
+        }
+        dao.clear()
+        albumDao.clear()
+        collectionsDao.clear()
+    }
+
     private fun DownloadedCollectionEntity.toDomain() = DownloadedCollection(
         id = id,
         name = name,
@@ -207,6 +268,7 @@ class MusicCacheRepositoryImpl @Inject constructor(
                 durationSec = track.durationSec,
                 filePath = path,
                 sizeBytes = size,
+                starred = track.starred,
             ),
         )
     }
@@ -228,9 +290,11 @@ class MusicCacheRepositoryImpl @Inject constructor(
         album = album,
         coverArt = coverArt,
         durationSec = durationSec,
+        starred = starred,
     )
 
     private companion object {
         const val OFFLINE_DIR = "offline_audio"
+        const val COVER_ART_SIZE = 300
     }
 }

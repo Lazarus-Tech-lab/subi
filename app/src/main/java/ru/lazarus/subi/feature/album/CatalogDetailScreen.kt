@@ -103,9 +103,14 @@ fun CatalogDetailScreen(
                                     text = title,
                                     style = MaterialTheme.typography.headlineSmall,
                                     textAlign = TextAlign.Center,
+                                    // Симметричный отступ под сердечко: длинное название
+                                    // не перекрывается кнопкой (docs/UX.md §3.3)
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .fillMaxWidth(),
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = if (onToggleStar != null) 56.dp else 0.dp,
+                                        ),
                                 )
                                 if (onToggleStar != null) {
                                     IconButton(

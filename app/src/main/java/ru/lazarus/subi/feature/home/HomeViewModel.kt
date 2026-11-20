@@ -3,11 +3,18 @@ package ru.lazarus.subi.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.Album
 import ru.lazarus.subi.domain.model.HomeSection
@@ -27,6 +34,23 @@ data class HomeUiState(
     val error: String? = null,
 )
 
+/** Один пункт настроек главного экрана. */
+data class HomeSectionSetting(
+    val typeName: String,
+    val title: String,
+    val enabled: Boolean,
+)
+
+/** Разделы, которые можно выключить (docs/UX.md §2.1, MVP). */
+private val sectionCatalog = listOf(
+    "RecentlyPlayed" to "Недавно прослушанные",
+    "RecentlyAdded" to "Недавно добавленные",
+    "MostPlayed" to "Популярные альбомы",
+    "RandomSongs" to "Случайные треки",
+    "Playlists" to "Плейлисты",
+    "Starred" to "Избранное",
+)
+
 /**
  * Главная страница — секции-карусели по образцу Wavio.
  *
@@ -38,10 +62,24 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
+    private val settingsStore: SettingsStore,
+    private val coverArtResolver: CoverArtResolver,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    /** Состояние переключателей «какие разделы показывать». */
+    val sectionSettings: StateFlow<List<HomeSectionSetting>> =
+        settingsStore.settings.map { prefs ->
+            sectionCatalog.map { (name, title) ->
+                HomeSectionSetting(name, title, name !in prefs.disabledHomeSections)
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
 
     init { refresh() }
 
@@ -56,7 +94,10 @@ class HomeViewModel @Inject constructor(
             }
 
             val sections = mutableListOf<HomeSection>()
+            val disabled = settingsStore.settings.first().disabledHomeSections
             suspend fun add(type: HomeSectionType, title: String, block: suspend () -> List<Any>) {
+                // Пользователь мог выключить секцию на экране «Настроить главную»
+                if (type::class.simpleName in disabled) return
                 val items = try {
                     block()
                 } catch (e: Exception) {
@@ -106,12 +147,49 @@ class HomeViewModel @Inject constructor(
                     error = if (sections.isEmpty()) "Не удалось загрузить каталог" else null,
                 )
             }
+
+            // Кладём обложки ленты в постоянный кэш — офлайн каталог без картинок
+            val coverIds = sections.flatMap { section ->
+                when (val content = section.content) {
+                    is HomeSectionContent.Albums -> content.items.map { it.coverArt }
+                    is HomeSectionContent.Tracks -> content.items.map { it.coverArt }
+                    is HomeSectionContent.Playlists -> content.items.map { it.coverArt }
+                }
+            }.distinct()
+            viewModelScope.launch(Dispatchers.IO) {
+                coverIds.forEach { coverArtResolver.ensure(it) }
+            }
+        }
+    }
+
+    /** Открыть случайного исполнителя из каталога (docs/UX.md §2.1). */
+    fun randomArtist(onFound: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val client = clientFactory.get()
+                    ?: error("Нет активной сессии сервера")
+                val artists = client.getArtists().index.flatMap { it.artist }
+                val withCover = artists.filter { !it.coverArt.isNullOrBlank() }
+                val artist = (withCover.ifEmpty { artists }).randomOrNull()
+                    ?: error("В каталоге нет исполнителей")
+                onFound(artist.id)
+            }.onFailure { error ->
+                android.util.Log.w("SubiHome", "Случайный исполнитель: ${error.message}")
+            }
+        }
+    }
+
+    /** Включить/выключить секцию главной и сразу обновить ленту. */
+    fun setSectionEnabled(typeName: String, enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setHomeSectionEnabled(typeName, enabled)
+            refresh()
         }
     }
 
     /** URL обложки для Coil — без подписи, ключ кэша стабилен. */
     fun coverArtUrl(id: String?, size: Int? = 300): String? =
-        clientFactory.coverArtUrl(id, size, signed = false)
+        coverArtResolver.model(id, size ?: 300)
 
     /** Воспроизвести альбом целиком. */
     fun playAlbum(album: Album) {

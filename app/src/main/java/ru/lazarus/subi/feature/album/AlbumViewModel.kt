@@ -4,13 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Song
 import javax.inject.Inject
@@ -31,6 +34,8 @@ class AlbumViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
+    private val coverArtResolver: CoverArtResolver,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
 
     private val albumId: String = savedStateHandle["albumId"] ?: ""
@@ -41,8 +46,12 @@ class AlbumViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             try {
-                val album = clientFactory.get()?.getAlbum(albumId)
-                    ?: error("Сессия не найдена")
+                // Сначала сервер, при отсутствии сети — полные данные из кэша
+                val album = runCatching { clientFactory.get()?.getAlbum(albumId) }
+                    .getOrNull()
+                    ?: musicCache.cachedAlbum(albumId)
+                    ?: error("Альбом недоступен: нет соединения и кэша")
+                musicCache.saveAlbum(album)
                 _state.update {
                     it.copy(
                         loading = false,
@@ -52,6 +61,10 @@ class AlbumViewModel @Inject constructor(
                         starred = album.starred != null,
                         songs = album.song,
                     )
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    coverArtResolver.ensure(album.coverArt)
+                    album.song.forEach { coverArtResolver.ensure(it.coverArt) }
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message) }
@@ -83,5 +96,5 @@ class AlbumViewModel @Inject constructor(
     }
 
     fun coverArtUrl(id: String?, size: Int = 400): String? =
-        clientFactory.coverArtUrl(id, size, signed = false)
+        coverArtResolver.model(id, size)
 }

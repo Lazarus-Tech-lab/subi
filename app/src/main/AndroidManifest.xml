@@ -10,8 +10,31 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Android 17 (target 37): доступ к LAN закрыт по умолчанию.
+         Без этого разрешения Subsonic-сервер в локальной сети недоступен
+         (TCP-подключение завершается таймаутом). Входит в группу NEARBY_DEVICES. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <!-- Устройства рядом (Bluetooth-наушники и колонки), Android 12+ -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Нам не нужна геолокация из результатов сканирования -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Для Android 11 и ниже Bluetooth считается обычным разрешением -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+
+    <!-- Системная предиктивная анимация сжимает экран при back — нам нужен fade,
+         поэтому системный вариант отключаем. OnBackPressedCallback
+         (BackHandler / NavController) работает и так. -->
     <application
         android:name=".SubiApp"
+        android:enableOnBackInvokedCallback="false"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

@@ -2,6 +2,7 @@ package ru.lazarus.subi.data.subsonic
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import okhttp3.OkHttpClient
 import ru.lazarus.subi.data.session.SessionStore
 import ru.lazarus.subi.data.session.StoredSession
 import ru.lazarus.subi.subsonic.SubsonicClient
@@ -23,6 +24,8 @@ import ru.lazarus.subi.subsonic.SubsonicClient
 @Singleton
 class SubsonicClientFactory @Inject constructor(
     private val sessionStore: SessionStore,
+    /** Из NetworkModule: в debug-сборке логирует запросы (диагностика сети). */
+    private val okHttpClient: OkHttpClient,
 ) {
 
     private data class Key(
@@ -52,6 +55,7 @@ class SubsonicClientFactory @Inject constructor(
             user = session.username,
             password = session.password,
             clientName = CLIENT_NAME,
+            httpClient = okHttpClient,
         )
         cachedKey = key
         cachedClient!!
@@ -64,14 +68,33 @@ class SubsonicClientFactory @Inject constructor(
     }
 
     /**
-     * Полный URL `getCoverArt` с авторизацией — для Coil.
+     * Полный URL `getCoverArt` — для Coil.
+     *
+     * `signed = false` (по умолчанию для UI) даёт стабильный ключ кэша:
+     * одноразовая подпись `t`/`s` менялась бы при каждом обращении и
+     * сбивала бы disk-cache Coil. Авторизацию на такой URL накладывает
+     * `SubsonicCoverArtFetcher` в момент загрузки.
      *
      * @return `null`, если обложка у сущности отсутствует или сессии нет.
      */
-    fun coverArtUrl(coverArtId: String?, size: Int? = null): String? {
+    fun coverArtUrl(
+        coverArtId: String?,
+        size: Int? = null,
+        signed: Boolean = false,
+    ): String? {
         if (coverArtId.isNullOrBlank()) return null
-        return get()?.coverArtUrl(coverArtId, size)
+        return get()?.coverArtUrl(coverArtId, size, signed = signed)
     }
+
+    /**
+     * Скачать байты обложки напрямую (для постоянного кэша в `filesDir`).
+     *
+     * Блокирующий вызов (`ResponseBody.bytes()`) — вызывать на IO-диспетчере.
+     *
+     * @return `null`, если сессии нет.
+     */
+    suspend fun coverArtBytes(coverArtId: String, size: Int? = null): ByteArray? =
+        get()?.getCoverArt(coverArtId, size)?.bytes()
 
     /**
      * URL потока `stream` с авторизацией — для Media3.

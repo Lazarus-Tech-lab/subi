@@ -18,4 +18,7 @@ interface DownloadedCollectionDao {
 
     @Query("DELETE FROM downloaded_collections WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM downloaded_collections")
+    suspend fun clear()
 }

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import okhttp3.OkHttpClient
 import retrofit2.HttpException
 import ru.lazarus.subi.core.util.ServerUrl
 import ru.lazarus.subi.data.session.SessionStore
@@ -37,6 +38,8 @@ import ru.lazarus.subi.subsonic.SubsonicException
 class AuthRepositoryImpl @Inject constructor(
     private val json: Json,
     private val sessionStore: SessionStore,
+    /** Из NetworkModule: в debug логирует запросы входа. */
+    private val okHttpClient: OkHttpClient,
 ) : AuthRepository {
 
     private val _session = MutableStateFlow(
@@ -61,6 +64,7 @@ class AuthRepositoryImpl @Inject constructor(
             baseUrl = normalizedUrl,
             user = username,
             password = password,
+            httpClient = okHttpClient,
         ).api
 
         return try {

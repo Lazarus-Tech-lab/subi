@@ -3,6 +3,7 @@ package ru.lazarus.subi.domain.repository
 import kotlinx.coroutines.flow.Flow
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
+import ru.lazarus.subi.subsonic.AlbumWithSongs
 
 /**
  * Офлайн-кэш музыки (docs/PLAN.md, фаза 6).
@@ -39,4 +40,19 @@ interface MusicCacheRepository {
 
     /** Удалить коллекцию из реестра. */
     suspend fun removeCollection(id: String)
+
+    /** Сохранить полные данные альбома (шапка + треки) для офлайн-открытия. */
+    suspend fun saveAlbum(album: AlbumWithSongs)
+
+    /** Альбом из локального кэша или null. */
+    suspend fun cachedAlbum(id: String): AlbumWithSongs?
+
+    /** Обновить признак «лайкнут» у кэшированных треков по ids из избранного. */
+    suspend fun updateStarredIds(ids: Set<String>)
+
+    /** Лайк/анлайк одного трека (из плеера или уведомления). */
+    suspend fun setTrackStarred(id: String, starred: Boolean)
+
+    /** Удалить весь офлайн-кэш: аудиофайлы и все записи в БД. */
+    suspend fun clearAll()
 }

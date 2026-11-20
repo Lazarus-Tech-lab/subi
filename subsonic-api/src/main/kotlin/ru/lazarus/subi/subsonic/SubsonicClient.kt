@@ -276,19 +276,27 @@ class SubsonicClient(
      * `coverArtId` — значение атрибута `coverArt` сущности (не её `id`);
      * для binary-метода `f=json` не передаём (см. docs/subsonic-api.md §2, §8).
      *
+     * `signed = false` отдаёт URL без `u`/`t`/`s`: он стабилен между сессиями
+     * и годится как ключ кэша Coil; авторизацию в этом случае добавляет
+     * `SubsonicCoverArtFetcher` при загрузке.
+     *
      * @return Полный URL `.../rest/getCoverArt?id=...&size=...` или `null`,
      *  если `coverArtId` пуст.
      */
-    fun coverArtUrl(coverArtId: String?, size: Int? = null): String? {
+    fun coverArtUrl(coverArtId: String?, size: Int? = null, signed: Boolean = true): String? {
         if (coverArtId.isNullOrBlank()) return null
         val params = mutableListOf<Pair<String, String>>("id" to coverArtId)
         if (size != null) params.add("size" to size.toString())
-        return url("getCoverArt", params, json = false)
+        return url("getCoverArt", params, json = false, signed = signed)
     }
 
     /** Текст песни. */
     suspend fun getLyrics(artist: String? = null, title: String? = null): LyricsPayload =
         api.getLyrics(artist, title)
+
+    /** Текст песни по id трека (OpenSubsonic) — предпочтительный вариант. */
+    suspend fun getLyricsBySongId(id: String): LyricsListPayload =
+        api.getLyricsBySongId(id)
 
     /** Аватар (binary). */
     suspend fun getAvatar(username: String): ResponseBody = api.getAvatar(username)
@@ -516,17 +524,24 @@ class SubsonicClient(
     /**
      * Сгенерировать URL для запроса (для встраивания в плеер).
      * Без `f=json` — бинарные методы возвращают rawData.
+     *
+     * `signed = false` опускает `u`/`t`/`s` — так получается стабильный ключ
+     * кэша (одноразовая подпись меняется каждый раз и сбивала бы кэш).
+     * Подпись на такой URL накладывает загрузчик (`SubsonicCoverArtFetcher`).
      */
     fun url(
         method: String,
         params: List<Pair<String, String>> = emptyList(),
         json: Boolean = true,
+        signed: Boolean = true,
     ): String {
-        val salt = AuthSigner.newSalt()
+        val salt = if (signed) AuthSigner.newSalt() else ""
         val all = buildList {
-            add("u" to user)
-            add("t" to AuthSigner.token(password, salt))
-            add("s" to salt)
+            if (signed) {
+                add("u" to user)
+                add("t" to AuthSigner.token(password, salt))
+                add("s" to salt)
+            }
             add("v" to apiVersion)
             add("c" to clientName)
             if (json) add("f" to "json")

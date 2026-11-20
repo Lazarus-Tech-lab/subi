@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.session.SearchHistoryStore
+import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.PlayerController
@@ -63,6 +65,7 @@ class SearchViewModel @Inject constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val historyStore: SearchHistoryStore,
+    private val coverArtResolver: CoverArtResolver,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -154,6 +157,15 @@ class SearchViewModel @Inject constructor(
                         history = historyStore.getHistory(),
                     )
                 }
+                if (result is SearchResult.Success) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        (result.artists.map { it.coverArt } +
+                            result.albums.map { it.coverArt } +
+                            result.songs.map { it.coverArt })
+                            .distinct()
+                            .forEach { coverArtResolver.ensure(it) }
+                    }
+                }
                 Log.d(
                     TAG,
                     "Поиск: финальное состояние: loading=${_state.value.loading}, " +
@@ -193,7 +205,7 @@ class SearchViewModel @Inject constructor(
      * обложки отсутствует — UI покажет фолбэк (иконку) вместо картинки.
      */
     fun coverArtModel(coverArtId: String?, size: Int? = null): Any? =
-        clientFactory.coverArtUrl(coverArtId, size, signed = false)
+        coverArtResolver.model(coverArtId, size ?: 300)
 
     /**
      * Воспроизвести список найденных треков, начиная с нажатого (docs/UX.md §3).

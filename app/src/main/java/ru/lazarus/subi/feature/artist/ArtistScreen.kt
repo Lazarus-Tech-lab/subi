@@ -29,9 +29,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -50,6 +54,7 @@ import ru.lazarus.subi.core.ui.TrackArt
 fun ArtistScreen(
     artistId: String,
     onBack: () -> Unit,
+    onAlbumClick: (String) -> Unit = {},
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,7 +95,8 @@ fun ArtistScreen(
                                 AlbumArt(
                                     model = art,
                                     contentDescription = state.name,
-                                    cornerRadius = 90.dp,
+                                    // Квадрат со скруглением, а не круг (docs/UX.md §3.2)
+                                    cornerRadius = 16.dp,
                                     modifier = Modifier.size(160.dp),
                                 )
                             } else {
@@ -107,9 +113,12 @@ fun ArtistScreen(
                                     text = state.name,
                                     style = MaterialTheme.typography.headlineSmall,
                                     textAlign = TextAlign.Center,
+                                    // Симметричный отступ: заголовок остаётся по центру
+                                    // и не уходит под сердечко (docs/UX.md §3.2)
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .fillMaxWidth(),
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 56.dp),
                                 )
                                 IconButton(
                                     onClick = viewModel::toggleStar,
@@ -147,7 +156,14 @@ fun ArtistScreen(
                         }
                     }
 
-                    if (state.topSongs.isNotEmpty()) {
+                    // Биография из getArtistInfo2 — только если она есть
+                if (!state.biography.isNullOrBlank()) {
+                    item(key = "artist_bio") {
+                        ArtistBiography(text = state.biography!!)
+                    }
+                }
+
+                if (state.topSongs.isNotEmpty()) {
                         item {
                             Text(
                                 text = "Популярные треки",
@@ -201,7 +217,8 @@ fun ArtistScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { viewModel.playAlbum(album) }
+                                    // Тап открывает альбом, а не запускает его (docs/UX.md §3.2)
+                                    .clickable { onAlbumClick(album.id) }
                                     .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -229,6 +246,35 @@ fun ArtistScreen(
 
                     item { Spacer(Modifier.height(24.dp)) }
                 }
+            }
+        }
+    }
+}
+
+/** Свёрнутая биография с раскрытием по кнопке (docs/UX.md §3.2). */
+@Composable
+private fun ArtistBiography(text: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = "Биография",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (text.length > 180) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Свернуть" else "Читать далее")
             }
         }
     }

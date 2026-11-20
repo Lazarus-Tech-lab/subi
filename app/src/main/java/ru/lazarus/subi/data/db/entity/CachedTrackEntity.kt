@@ -19,5 +19,7 @@ data class CachedTrackEntity(
     val durationSec: Int?,
     val filePath: String,
     val sizeBytes: Long,
+    /** Трек лайкнут отдельно — треки из кэша альбома таковыми не считаются. */
+    val starred: Boolean = false,
     val downloadedAt: Long = System.currentTimeMillis(),
 )

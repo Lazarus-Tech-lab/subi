@@ -1,9 +1,10 @@
 package ru.lazarus.subi.core.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +54,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import ru.lazarus.subi.R
-import ru.lazarus.subi.core.permission.RequestNotificationsPermission
+import ru.lazarus.subi.core.permission.RequestAppPermissions
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
@@ -92,7 +95,7 @@ private val tabs = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubiRoot() {
-    RequestNotificationsPermission()
+    RequestAppPermissions()
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -104,6 +107,7 @@ fun SubiRoot() {
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
     val cachedIds by playerViewModel.cachedIds.collectAsStateWithLifecycle()
+    val lyricsState by playerViewModel.lyrics.collectAsStateWithLifecycle()
     val homeViewModel: HomeViewModel = hiltViewModel()
     val serverStatusViewModel: ServerStatusViewModel = hiltViewModel()
     val serverStatus by serverStatusViewModel.state.collectAsStateWithLifecycle()
@@ -113,6 +117,7 @@ fun SubiRoot() {
         title = playerState.current?.title
             ?: stringResource(R.string.player_empty_queue),
         artist = playerState.current?.artist ?: playerState.current?.album ?: "",
+        artistId = playerState.current?.artistId,
         positionMs = playerState.positionMs,
         durationMs = playerState.durationMs.coerceAtLeast(0L),
         isPlaying = playerState.isPlaying,
@@ -129,15 +134,20 @@ fun SubiRoot() {
     // Мини-плеер скрыт свайпом вниз — остаётся бейдж восстановления
     var miniHidden by remember { mutableStateOf(false) }
 
-    // Смена трека возвращает скрытый мини-плеер (docs/UX.md §1.2)
-    val currentTrackId = playerState.current?.id
-    androidx.compose.runtime.LaunchedEffect(currentTrackId) {
-        if (currentTrackId != null) miniHidden = false
+    val playerVisible = playerOpen && playerState.hasQueue
+
+    // Пока открыт плеер, «назад» должен свернуть его, а не откатить экран
+    // под ним. NavController registers собственный OnBackPressedCallback —
+    // отключаем его на время плеера и включаем обратно при закрытии.
+    LaunchedEffect(playerVisible) {
+        navController.enableOnBackPressed(!playerVisible)
     }
 
-    // Системная «назад»: очередь → плеер → мини-плеер (не останавливаем)
-    BackHandler(enabled = queueOpen) { queueOpen = false }
-    BackHandler(enabled = playerOpen && !queueOpen) { playerOpen = false }
+    // Смена трека возвращает скрытый мини-плеер (docs/UX.md §1.2)
+    val currentTrackId = playerState.current?.id
+    LaunchedEffect(currentTrackId) {
+        if (currentTrackId != null) miniHidden = false
+    }
 
     Box(Modifier.fillMaxSize()) {
         // Проверка сервера при входе (docs/UX.md §6.2)
@@ -190,12 +200,12 @@ fun SubiRoot() {
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
+                                // Без saveState/restoreState: иначе popUpTo(startDest)
+                                // сохраняет стек детального экрана, а restoreState тут же
+                                // возвращает его поверх таба — переход «не работает».
                                 navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
+                                    popUpTo(navController.graph.findStartDestination().id)
                                     launchSingleTop = true
-                                    restoreState = true
                                 }
                             },
                             icon = {
@@ -224,12 +234,17 @@ fun SubiRoot() {
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOME,
-                modifier = Modifier.padding(innerPadding),
-                // Анимации переходов отключены полностью
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
+                // consumeWindowInsets обязателен по доке Material3: вложенные
+                // Scaffold/TopAppBar иначе добавляют статус-бар второй раз —
+                // шапка детальных экранов выходила вдвое выше (docs/UX.md §3.1)
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
+                // Fade вместо системного сжатия экрана при жесте «назад»
+                enterTransition = { fadeIn(animationSpec = tween(220)) },
+                exitTransition = { fadeOut(animationSpec = tween(220)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(220)) },
+                popExitTransition = { fadeOut(animationSpec = tween(220)) },
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
@@ -237,6 +252,7 @@ fun SubiRoot() {
                         onAlbumClick = { navController.navigate(Routes.album(it.id)) },
                         onPlaylistClick = { navController.navigate(Routes.playlist(it.id)) },
                         onAllClick = { navController.navigate(Routes.section(it.javaClass.simpleName)) },
+                        onArtistClick = { navController.navigate(Routes.artist(it)) },
                     )
                 }
                 composable(Routes.SEARCH) {
@@ -259,6 +275,7 @@ fun SubiRoot() {
                     ArtistScreen(
                         artistId = entry.arguments?.getString("artistId").orEmpty(),
                         onBack = { navController.popBackStack() },
+                        onAlbumClick = { navController.navigate(Routes.album(it)) },
                     )
                 }
                 composable(
@@ -301,8 +318,12 @@ fun SubiRoot() {
             )
         }
 
-        // Полноэкранный плеер (docs/UX.md §1.3) — без анимации
-        if (playerOpen && playerState.hasQueue) {
+        // Полноэкранный плеер (docs/UX.md §1.3)
+        if (playerVisible) {
+            // Регистрируем обработчики в момент появления плеера: колбэк
+            // навигации на это время отключён, поэтому наш обработчик срабатывает
+            BackHandler(enabled = queueOpen) { queueOpen = false }
+            BackHandler(enabled = !queueOpen) { playerOpen = false }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -320,6 +341,8 @@ fun SubiRoot() {
             } else {
                 PlayerScreen(
                     state = playerUiState,
+                    lyrics = lyricsState,
+                    onLyricsClick = playerViewModel::loadLyrics,
                     onCollapse = { playerOpen = false },
                     onMoreClick = { playerMenuVisible = true },
                     onPlayPause = playerViewModel::togglePlayPause,
@@ -330,6 +353,14 @@ fun SubiRoot() {
                     onToggleRepeat = playerViewModel::cycleRepeat,
                     onToggleLike = playerViewModel::toggleFavorite,
                     onQueueClick = { queueOpen = true },
+                    artworkUrl = playerState.currentArtwork,
+                    // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
+                    onArtistClick = playerState.current?.artistId?.let { id ->
+                        {
+                            playerOpen = false
+                            navController.navigate(Routes.artist(id))
+                        }
+                    },
                     cover = currentCover,
                 )
             }

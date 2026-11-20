@@ -4,8 +4,10 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import ru.lazarus.subi.data.db.dao.CachedAlbumDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
+import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 
@@ -16,13 +18,18 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
  * кэш каталога (альбомы/артисты/плейлисты) и история поиска.
  */
 @Database(
-    entities = [CachedTrackEntity::class, DownloadedCollectionEntity::class],
-    version = 2,
+    entities = [
+        CachedTrackEntity::class,
+        DownloadedCollectionEntity::class,
+        CachedAlbumEntity::class,
+    ],
+    version = 4,
     exportSchema = false,
 )
 abstract class SubiDatabase : RoomDatabase() {
     abstract fun cachedTrackDao(): CachedTrackDao
     abstract fun downloadedCollectionDao(): DownloadedCollectionDao
+    abstract fun cachedAlbumDao(): CachedAlbumDao
 }
 
 /** Добавлена таблица загруженных альбомов и плейлистов. */
@@ -40,6 +47,31 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 PRIMARY KEY(`id`)
             )
             """.trimIndent(),
+        )
+    }
+}
+
+/** Добавлена таблица полных данных скачанных альбомов. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cached_albums (
+                `id` TEXT NOT NULL,
+                `json` TEXT NOT NULL,
+                `cachedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+/** В кэше треков появился признак «лайкнут отдельно». */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE cached_tracks ADD COLUMN `starred` INTEGER NOT NULL DEFAULT 0",
         )
     }
 }
