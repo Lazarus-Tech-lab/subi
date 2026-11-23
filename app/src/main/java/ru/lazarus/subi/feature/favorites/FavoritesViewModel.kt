@@ -141,6 +141,15 @@ class FavoritesViewModel @Inject constructor(
     /** Переключить режим «только скачанное». */
     fun toggleOnlyDownloaded() = _state.update { it.copy(onlyDownloaded = !it.onlyDownloaded) }
 
+    /** Создать пустой плейлист и вернуть его id для перехода. */
+    suspend fun createPlaylist(name: String): String? {
+        val trimmed = name.trim().ifEmpty { return null }
+        val client = clientFactory.get() ?: return null
+        val playlist = runCatching { client.createPlaylist(name = trimmed) }.getOrNull() ?: return null
+        refresh()
+        return playlist.id
+    }
+
     /** Перечитать избранное с сервера (pull-to-refresh / повтор). */
     fun refresh() {
         _state.update { it.copy(loading = true, error = null) }

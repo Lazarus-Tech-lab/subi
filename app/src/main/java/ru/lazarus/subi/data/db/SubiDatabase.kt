@@ -5,9 +5,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
+import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
 import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
+import ru.lazarus.subi.data.db.entity.CachedPlaylistEntity
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 
@@ -22,14 +24,16 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
         CachedTrackEntity::class,
         DownloadedCollectionEntity::class,
         CachedAlbumEntity::class,
+        CachedPlaylistEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class SubiDatabase : RoomDatabase() {
     abstract fun cachedTrackDao(): CachedTrackDao
     abstract fun downloadedCollectionDao(): DownloadedCollectionDao
     abstract fun cachedAlbumDao(): CachedAlbumDao
+    abstract fun cachedPlaylistDao(): CachedPlaylistDao
 }
 
 /** Добавлена таблица загруженных альбомов и плейлистов. */
@@ -72,6 +76,22 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             "ALTER TABLE cached_tracks ADD COLUMN `starred` INTEGER NOT NULL DEFAULT 0",
+        )
+    }
+}
+
+/** Добавлена таблица полных данных скачанных плейлистов. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cached_playlists (
+                `id` TEXT NOT NULL,
+                `json` TEXT NOT NULL,
+                `cachedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
         )
     }
 }

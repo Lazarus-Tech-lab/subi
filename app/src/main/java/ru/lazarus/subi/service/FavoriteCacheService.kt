@@ -153,6 +153,8 @@ class FavoriteCacheService : Service() {
             coverArt = album.coverArt
         } else {
             val playlist = client.getPlaylist(id)
+            // Как у альбомов: сохраняем данные плейлиста, чтобы открыть без сети
+            musicCache.savePlaylist(playlist)
             tracks = playlist.entry.map { it.toPlaybackTrack() }
             name = playlist.name
             coverArt = playlist.coverArt

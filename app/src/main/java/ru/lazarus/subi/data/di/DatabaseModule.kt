@@ -10,8 +10,10 @@ import dagger.hilt.components.SingletonComponent
 import ru.lazarus.subi.data.db.MIGRATION_1_2
 import ru.lazarus.subi.data.db.MIGRATION_2_3
 import ru.lazarus.subi.data.db.MIGRATION_3_4
+import ru.lazarus.subi.data.db.MIGRATION_4_5
 import ru.lazarus.subi.data.db.SubiDatabase
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
+import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
 import javax.inject.Singleton
@@ -25,7 +27,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): SubiDatabase =
         Room.databaseBuilder(context, SubiDatabase::class.java, "subi.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             // БД — локальный кэш скачанного. Если поверх свежей сборки ставится
             // более старая схема (например 4 → 2), без этого приложение падает
             // на старте с IllegalStateException «migration not found».
@@ -46,4 +48,9 @@ object DatabaseModule {
     @Singleton
     fun provideCachedAlbumDao(database: SubiDatabase): CachedAlbumDao =
         database.cachedAlbumDao()
+
+    @Provides
+    @Singleton
+    fun provideCachedPlaylistDao(database: SubiDatabase): CachedPlaylistDao =
+        database.cachedPlaylistDao()
 }

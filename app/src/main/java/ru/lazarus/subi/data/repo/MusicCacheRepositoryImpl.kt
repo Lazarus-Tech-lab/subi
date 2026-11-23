@@ -18,9 +18,11 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
+import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
 import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
+import ru.lazarus.subi.data.db.entity.CachedPlaylistEntity
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 import ru.lazarus.subi.data.image.CoverCache
@@ -31,6 +33,7 @@ import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.subsonic.AlbumWithSongs
+import ru.lazarus.subi.subsonic.PlaylistWithSongs
 
 /**
  * Реализация офлайн-кэша музыки (docs/PLAN.md, фаза 6).
@@ -45,6 +48,7 @@ class MusicCacheRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: CachedTrackDao,
     private val albumDao: CachedAlbumDao,
+    private val playlistDao: CachedPlaylistDao,
     private val collectionsDao: DownloadedCollectionDao,
     private val clientFactory: SubsonicClientFactory,
     private val settingsStore: SettingsStore,
@@ -225,6 +229,27 @@ class MusicCacheRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun savePlaylist(playlist: PlaylistWithSongs) = withContext(Dispatchers.IO) {
+        runCatching {
+            playlistDao.insert(CachedPlaylistEntity(id = playlist.id, json = json.encodeToString(playlist)))
+        }.onFailure { error ->
+            android.util.Log.w("SubiCache", "Не удалось кэшировать плейлист ${playlist.id}: ${error.message}")
+        }
+        Unit
+    }
+
+    override suspend fun cachedPlaylist(id: String): PlaylistWithSongs? = withContext(Dispatchers.IO) {
+        playlistDao.get(id)?.let { entity ->
+            runCatching { json.decodeFromString<PlaylistWithSongs>(entity.json) }
+                .getOrNull()
+        }
+    }
+
+    override suspend fun deletePlaylistCache(id: String) = withContext(Dispatchers.IO) {
+        playlistDao.delete(id)
+        Unit
+    }
+
     override suspend fun setTrackStarred(id: String, starred: Boolean) = withContext(Dispatchers.IO) {
         dao.get(id)?.let { dao.update(it.copy(starred = starred)) }
         Unit
@@ -246,6 +271,7 @@ class MusicCacheRepositoryImpl @Inject constructor(
         }
         dao.clear()
         albumDao.clear()
+        playlistDao.clear()
         collectionsDao.clear()
     }
 

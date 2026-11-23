@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +68,10 @@ fun CatalogDetailScreen(
     onToggleStar: (() -> Unit)? = null,
     /** Тап по имени исполнителя в подзаголовке — переход на его страницу. */
     onArtistClick: (() -> Unit)? = null,
+    /** Дополнительные кнопки в шапке (редактирование плейлиста). */
+    topBarActions: @Composable RowScope.() -> Unit = {},
+    /** Дополнительный элемент справа в строке трека (удаление из плейлиста). */
+    trackTrailing: @Composable (index: Int) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -81,6 +86,7 @@ fun CatalogDetailScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                     }
                 },
+                actions = topBarActions,
             )
         },
     ) { padding ->
@@ -164,7 +170,7 @@ fun CatalogDetailScreen(
                             }
                         }
                     }
-                    itemsIndexed(tracks, key = { _, t -> t.id }) { index, track ->
+                    itemsIndexed(tracks, key = { index, _ -> index }) { index, track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -194,6 +200,7 @@ fun CatalogDetailScreen(
                                     )
                                 }
                             }
+                            trackTrailing(index)
                         }
                     }
                     item { Spacer(Modifier.height(24.dp)) }

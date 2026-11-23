@@ -109,6 +109,36 @@
     <string name="player_similar_error">Не удалось подобрать похожие треки</string>
     <string name="player_similar_empty">Похожие треки не найдены</string>
 
+    <!-- Лента 30-секундных сниппетов (docs/UX.md §1.5) -->
+    <string name="home_snippets_title">Сниппеты</string>
+    <string name="home_snippets_subtitle">30 секунд случайной музыки</string>
+    <string name="snippets_title">Сниппеты</string>
+    <string name="snippets_empty">Сниппеты не найдены</string>
+    <string name="snippets_retry">Повторить</string>
+    <string name="snippets_close">Закрыть</string>
+    <string name="snippets_like">В избранное</string>
+    <string name="snippets_unlike">Убрать из избранного</string>
+    <string name="snippets_play">Воспроизвести</string>
+    <string name="snippets_pause">Пауза</string>
+
+    <!-- Плейлисты: создание, редактирование, офлайн (docs/UX.md §3.3) -->
+    <string name="playlist_create">Новый плейлист</string>
+    <string name="playlist_name">Название плейлиста</string>
+    <string name="playlist_edit">Редактировать</string>
+    <string name="playlist_done">Готово</string>
+    <string name="playlist_more">Действия с плейлистом</string>
+    <string name="playlist_rename">Переименовать</string>
+    <string name="playlist_add_tracks">Добавить треки</string>
+    <string name="playlist_add_selected">Добавить (%1$d)</string>
+    <string name="playlist_no_candidates">Нет треков для добавления</string>
+    <string name="playlist_remove_track">Убрать из плейлиста</string>
+    <string name="playlist_download">Скачать плейлист</string>
+    <string name="playlist_delete">Удалить плейлист</string>
+    <string name="playlist_delete_confirm">Удалить плейлист «%1$s»?</string>
+    <string name="playlist_save">Сохранить</string>
+    <string name="playlist_cancel">Отмена</string>
+    <string name="playlist_error">Ошибка</string>
+
     <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
     <string name="queue_empty">Очередь пуста</string>
     <string name="queue_clear">Очистить</string>

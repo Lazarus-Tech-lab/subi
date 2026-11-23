@@ -21,10 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +83,7 @@ fun HomeScreen(
     onPlaylistClick: ((Playlist) -> Unit)? = null,
     onAllClick: ((HomeSectionType) -> Unit)? = null,
     onRandomArtistClick: (String) -> Unit = {},
+    onSnippetsClick: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sectionSettings by viewModel.sectionSettings.collectAsStateWithLifecycle()
@@ -149,6 +154,9 @@ fun HomeScreen(
                         onClick = { card?.let { current -> onRandomArtistClick(current.id) } },
                         onRoll = viewModel::rollRandomArtist,
                     )
+                }
+                item(key = "snippets") {
+                    SnippetCard(onClick = onSnippetsClick)
                 }
                 items(state.sections, key = { it.type.javaClass.name }) { section ->
                     HomeSectionView(
@@ -269,6 +277,57 @@ private fun RandomArtistCardView(
                     contentDescription = stringResource(R.string.home_random_artist_roll),
                 )
             }
+        }
+    }
+}
+
+/** Карточка ленты 30-секундных сниппетов на главной (docs/UX.md §1.5). */
+@Composable
+private fun SnippetCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_snippets_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.home_snippets_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = stringResource(R.string.home_snippets_title),
+            )
         }
     }
 }

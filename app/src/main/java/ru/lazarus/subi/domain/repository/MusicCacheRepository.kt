@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.subsonic.AlbumWithSongs
+import ru.lazarus.subi.subsonic.PlaylistWithSongs
 
 /**
  * Офлайн-кэш музыки (docs/PLAN.md, фаза 6).
@@ -46,6 +47,15 @@ interface MusicCacheRepository {
 
     /** Альбом из локального кэша или null. */
     suspend fun cachedAlbum(id: String): AlbumWithSongs?
+
+    /** Сохранить полные данные плейлиста (шапка + треки) для офлайн-открытия. */
+    suspend fun savePlaylist(playlist: PlaylistWithSongs)
+
+    /** Плейлист из локального кэша или null. */
+    suspend fun cachedPlaylist(id: String): PlaylistWithSongs?
+
+    /** Удалить кэш плейлиста (при удалении плейлиста на сервере). */
+    suspend fun deletePlaylistCache(id: String)
 
     /** Обновить признак «лайкнут» у кэшированных треков по ids из избранного. */
     suspend fun updateStarredIds(ids: Set<String>)

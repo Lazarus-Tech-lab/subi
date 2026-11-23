@@ -161,6 +161,9 @@ class PlayerController @Inject constructor(
 
     fun togglePlayPause() = withController { it.playWhenReady = !it.playWhenReady }
 
+    /** Поставить основной плеер на паузу (например, на время ленты сниппетов). */
+    fun pause() = withController { it.playWhenReady = false }
+
     /**
      * Заменить всё, что идёт после текущего трека, на [newTracks].
      *

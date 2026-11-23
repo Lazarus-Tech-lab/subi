@@ -73,6 +73,7 @@ import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.profile.ProfileScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 import ru.lazarus.subi.feature.settings.SettingsScreen
+import ru.lazarus.subi.feature.snippets.SnippetsScreen
 import ru.lazarus.subi.ui.player.CoverImage
 import ru.lazarus.subi.ui.player.MiniPlayer
 import ru.lazarus.subi.ui.player.PlayerScreen
@@ -139,6 +140,8 @@ fun SubiRoot() {
     // Полноэкранный плеер / очередь — оверлеи поверх всего (docs/UX.md §1.3)
     var playerOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
+    // Лента сниппетов (docs/UX.md §1.5) — отдельный полноэкранный оверлей
+    var snippetsOpen by remember { mutableStateOf(false) }
     // Мини-плеер скрыт свайпом вниз — остаётся бейдж восстановления
     var miniHidden by remember { mutableStateOf(false) }
 
@@ -268,6 +271,7 @@ fun SubiRoot() {
                         // Карточка «Случайный исполнитель» открывает экран
                         // исполнителя в режиме random (кнопка «Далее»)
                         onRandomArtistClick = { navController.navigate(Routes.randomArtist(it)) },
+                        onSnippetsClick = { snippetsOpen = true },
                     )
                 }
                 composable(Routes.SEARCH) {
@@ -421,6 +425,25 @@ fun SubiRoot() {
                         cover = currentCover,
                     )
                 }
+            }
+        }
+
+        // Лента сниппетов поверх всех экранов: BackHandler живёт внутри экрана,
+        // чтобы жест назад гарантированно остановил звук, а не только закрыл оверлей
+        AnimatedVisibility(
+            visible = snippetsOpen,
+            enter = slideInVertically(
+                animationSpec = tween(PLAYER_TRANSITION_MS, easing = FastOutSlowInEasing),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(PLAYER_TRANSITION_MS)),
+            exit = slideOutVertically(
+                animationSpec = tween(PLAYER_TRANSITION_MS, easing = FastOutSlowInEasing),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(PLAYER_TRANSITION_MS)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                SnippetsScreen(onClose = { snippetsOpen = false })
             }
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -36,8 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -45,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.TrackArt
@@ -91,6 +97,9 @@ fun FavoritesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     var playlistActions by remember { mutableStateOf<PlaylistActionTarget?>(null) }
+    var createPlaylistOpen by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     Scaffold(
@@ -98,6 +107,15 @@ fun FavoritesScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.favorites_title)) },
                 actions = {
+                    IconButton(onClick = {
+                        newPlaylistName = ""
+                        createPlaylistOpen = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.playlist_create),
+                        )
+                    }
                     IconButton(onClick = viewModel::toggleOnlyDownloaded) {
                         Icon(
                             imageVector = Icons.Filled.Download,
@@ -167,6 +185,36 @@ fun FavoritesScreen(
                     target = target,
                     onDownload = { FavoriteCacheService.startPlaylist(context, target.id) },
                     onDismiss = { playlistActions = null },
+                )
+            }
+
+            if (createPlaylistOpen) {
+                AlertDialog(
+                    onDismissRequest = { createPlaylistOpen = false },
+                    title = { Text(stringResource(R.string.playlist_create)) },
+                    text = {
+                        OutlinedTextField(
+                            value = newPlaylistName,
+                            onValueChange = { newPlaylistName = it },
+                            label = { Text(stringResource(R.string.playlist_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val name = newPlaylistName
+                            createPlaylistOpen = false
+                            scope.launch {
+                                viewModel.createPlaylist(name)?.let(onPlaylistClick)
+                            }
+                        }) { Text(stringResource(R.string.playlist_save)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { createPlaylistOpen = false }) {
+                            Text(stringResource(R.string.playlist_cancel))
+                        }
+                    },
                 )
             }
         }
