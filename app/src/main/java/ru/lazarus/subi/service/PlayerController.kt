@@ -161,6 +161,32 @@ class PlayerController @Inject constructor(
 
     fun togglePlayPause() = withController { it.playWhenReady = !it.playWhenReady }
 
+    /**
+     * Заменить всё, что идёт после текущего трека, на [newTracks].
+     *
+     * Текущий трек не прерывается: позиция и воспроизведение сохраняются,
+     * очередь просто продолжается с первого трека из [newTracks]
+     * (похожие треки из плеера, docs/UX.md §1.3). Если же сейчас ничего
+     * не играет — очередь начинается с новой.
+     */
+    fun replaceAfterCurrent(newTracks: List<PlaybackTrack>) {
+        if (newTracks.isEmpty()) return
+        withControllerSuspend { player ->
+            val index = player.currentMediaItemIndex
+            if (index == C.INDEX_UNSET) {
+                play(newTracks)
+                return@withControllerSuspend
+            }
+            val items = newTracks.map { toMediaItem(it) }
+            val tailStart = index + 1
+            val count = player.mediaItemCount
+            player.removeMediaItems(tailStart, count)
+            player.addMediaItems(tailStart, items)
+            tracks = tracks.take(tailStart) + newTracks
+            syncFrom(player)
+        }
+    }
+
     fun next() = withController { player ->
         if (player.hasNextMediaItem()) player.seekToNextMediaItem()
     }

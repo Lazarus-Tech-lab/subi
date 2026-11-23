@@ -283,12 +283,17 @@ data class NowPlayingEntry(
     val title: String,
     val isDir: Boolean,
     val artist: String? = null,
+    val album: String? = null,
     val username: String,
     val minutesAgo: Int,
     val playerId: Int,
     val playerName: String? = null,
     val duration: Int? = null,
     val suffix: String? = null,
+    /** OpenSubsonic/Navidrome: playing / paused / stopped. */
+    val state: String? = null,
+    val positionMs: Long? = null,
+    val playbackRate: Double? = null,
 )
 
 // ─── Starred ──────────────────────────────────────────────────────────────

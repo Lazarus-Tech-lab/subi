@@ -24,6 +24,7 @@ package ru.lazarus.subi.ui.player
  * В MainActivity должен быть вызван enableEdgeToEdge().
  */
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -86,10 +88,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import ru.lazarus.subi.R
 import ru.lazarus.subi.feature.player.LyricsUiState
 import java.util.Locale
 
@@ -135,6 +139,12 @@ fun PlayerScreen(
     onToggleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onQueueClick: () -> Unit,
+    /** Поставить похожие треки (getSimilarSongs2) после текущего — не прерывая его. */
+    onSimilarClick: () -> Unit,
+    /** Идёт подбор похожих треков — кнопка показывает индикатор. */
+    similarLoading: Boolean = false,
+    /** Ресурс сообщения об ошибке подбора; null — ошибки нет. */
+    @StringRes similarErrorRes: Int? = null,
     onArtistClick: (() -> Unit)? = null,
     /** URL обложки — размытый фон под ней строится из тех же цветов. */
     artworkUrl: String? = null,
@@ -342,7 +352,7 @@ fun PlayerScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Второй ряд действий: избранное, текст песни, очередь
+            // Второй ряд действий: похожие треки, текст песни, очередь
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,14 +360,20 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onToggleLike) {
-                    Icon(
-                        imageVector = if (state.isLiked) Icons.Rounded.Favorite
-                        else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "В избранное",
-                        tint = if (state.isLiked) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                IconButton(onClick = onSimilarClick, enabled = !similarLoading) {
+                    if (similarLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Radio,
+                            contentDescription = stringResource(R.string.player_similar),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(onClick = {
                     showLyrics = true
@@ -376,6 +392,16 @@ fun PlayerScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            // Ошибка подбора похожих треков — не роняет плеер, только подсказка
+            if (similarErrorRes != null) {
+                Text(
+                    text = stringResource(similarErrorRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
             }
         }
     }
@@ -630,7 +656,7 @@ private fun PlayerScreenPreview() {
             ),
             onCollapse = {}, onMoreClick = {}, onPlayPause = {}, onNext = {},
             onPrevious = {}, onSeek = {}, onToggleShuffle = {}, onToggleRepeat = {},
-            onToggleLike = {}, onQueueClick = {},
+            onToggleLike = {}, onQueueClick = {}, onSimilarClick = {},
         )
     }
 }

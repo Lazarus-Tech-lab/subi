@@ -2,9 +2,13 @@ package ru.lazarus.subi.core.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,12 +70,16 @@ import ru.lazarus.subi.feature.library.LibraryScreen
 import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
+import ru.lazarus.subi.feature.profile.ProfileScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 import ru.lazarus.subi.feature.settings.SettingsScreen
 import ru.lazarus.subi.ui.player.CoverImage
 import ru.lazarus.subi.ui.player.MiniPlayer
 import ru.lazarus.subi.ui.player.PlayerScreen
 import ru.lazarus.subi.ui.player.PlayerUiState
+
+/** Длительность въезда/выезда полноэкранного плеера (мс). */
+private const val PLAYER_TRANSITION_MS = 300
 
 /** Спецификация нижнего таба (см. docs/UX.md §1.1). */
 private data class TabSpec(
@@ -100,7 +108,6 @@ fun SubiRoot() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    var createSheetVisible by remember { mutableStateOf(false) }
     // Меню «Ещё» плеера: скачать/удалить загрузку, открыть очередь
     var playerMenuVisible by remember { mutableStateOf(false) }
 
@@ -108,6 +115,7 @@ fun SubiRoot() {
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
     val cachedIds by playerViewModel.cachedIds.collectAsStateWithLifecycle()
     val lyricsState by playerViewModel.lyrics.collectAsStateWithLifecycle()
+    val similarState by playerViewModel.similar.collectAsStateWithLifecycle()
     val homeViewModel: HomeViewModel = hiltViewModel()
     val serverStatusViewModel: ServerStatusViewModel = hiltViewModel()
     val serverStatus by serverStatusViewModel.state.collectAsStateWithLifecycle()
@@ -216,14 +224,19 @@ fun SubiRoot() {
                             },
                         )
                     }
-                    // 4-й пункт — не таб, а лист «Создать» (как у Wavio)
+                    // 4-й пункт — профиль: сессия, пароль, пользователи, настройки
                     NavigationBarItem(
-                        selected = false,
-                        onClick = { createSheetVisible = true },
+                        selected = currentRoute == Routes.PROFILE,
+                        onClick = {
+                            navController.navigate(Routes.PROFILE) {
+                                popUpTo(navController.graph.findStartDestination().id)
+                                launchSingleTop = true
+                            }
+                        },
                         icon = {
                             Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.tab_create),
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = stringResource(R.string.tab_profile),
                             )
                         },
                     )
@@ -252,7 +265,9 @@ fun SubiRoot() {
                         onAlbumClick = { navController.navigate(Routes.album(it.id)) },
                         onPlaylistClick = { navController.navigate(Routes.playlist(it.id)) },
                         onAllClick = { navController.navigate(Routes.section(it.javaClass.simpleName)) },
-                        onArtistClick = { navController.navigate(Routes.artist(it)) },
+                        // Карточка «Случайный исполнитель» открывает экран
+                        // исполнителя в режиме random (кнопка «Далее»)
+                        onRandomArtistClick = { navController.navigate(Routes.randomArtist(it)) },
                     )
                 }
                 composable(Routes.SEARCH) {
@@ -268,16 +283,29 @@ fun SubiRoot() {
                         onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
                     )
                 }
-                composable(
-                    Routes.ARTIST,
-                    arguments = listOf(navArgument("artistId") { nullable = true }),
-                ) { entry ->
-                    ArtistScreen(
-                        artistId = entry.arguments?.getString("artistId").orEmpty(),
-                        onBack = { navController.popBackStack() },
-                        onAlbumClick = { navController.navigate(Routes.album(it)) },
-                    )
-                }
+                // Обычный и «случайный» маршруты ведут на один экран —
+                // во втором случае в шапке есть кнопка «Далее»
+                listOf(Routes.ARTIST to false, Routes.ARTIST_RANDOM to true)
+                    .forEach { (route, randomMode) ->
+                        composable(
+                            route,
+                            arguments = listOf(navArgument("artistId") { nullable = true }),
+                        ) { entry ->
+                            ArtistScreen(
+                                artistId = entry.arguments?.getString("artistId").orEmpty(),
+                                onBack = { navController.popBackStack() },
+                                onAlbumClick = { navController.navigate(Routes.album(it)) },
+                                randomMode = randomMode,
+                                onNextArtist = { id ->
+                                    navController.navigate(Routes.randomArtist(id)) {
+                                        // «Далее» заменяет текущего исполнителя,
+                                        // чтобы back stack не рос при перелистывании
+                                        popUpTo(route) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                    }
                 composable(
                     Routes.ALBUM,
                     arguments = listOf(navArgument("albumId") { nullable = true }),
@@ -305,6 +333,13 @@ fun SubiRoot() {
                         onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
                     )
                 }
+                composable(Routes.PROFILE) {
+                    ProfileScreen(
+                        onBack = { navController.popBackStack() },
+                        onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    )
+                }
+
                 composable(Routes.SETTINGS) {
                     SettingsScreen(onBack = { navController.popBackStack() })
                 }
@@ -327,71 +362,66 @@ fun SubiRoot() {
             // навигации на это время отключён, поэтому наш обработчик срабатывает
             BackHandler(enabled = queueOpen) { queueOpen = false }
             BackHandler(enabled = !queueOpen) { playerOpen = false }
+        }
+        // Оверлей въезжает снизу и уезжает вниз — при закрытии (свайп, «назад»,
+        // кнопка) он не исчезает мгновенно, а скользит, открывая экран под собой.
+        AnimatedVisibility(
+            visible = playerVisible,
+            enter = slideInVertically(
+                animationSpec = tween(PLAYER_TRANSITION_MS, easing = FastOutSlowInEasing),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(PLAYER_TRANSITION_MS)),
+            exit = slideOutVertically(
+                animationSpec = tween(PLAYER_TRANSITION_MS, easing = FastOutSlowInEasing),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(PLAYER_TRANSITION_MS)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 if (queueOpen) {
-                QueueScreen(
-                    state = playerState,
-                    artworkUrl = { track -> playerViewModel.artworkUrl(track.coverArt) },
-                    onClose = { queueOpen = false },
-                    onJumpTo = playerViewModel::jumpTo,
-                    onRemoveAt = playerViewModel::removeAt,
-                    onInsertAt = playerViewModel::insertAt,
-                    onClear = playerViewModel::clear,
-                )
-            } else {
-                PlayerScreen(
-                    state = playerUiState,
-                    lyrics = lyricsState,
-                    onLyricsClick = playerViewModel::loadLyrics,
-                    onCollapse = { playerOpen = false },
-                    onMoreClick = { playerMenuVisible = true },
-                    onPlayPause = playerViewModel::togglePlayPause,
-                    onNext = playerViewModel::next,
-                    onPrevious = playerViewModel::previous,
-                    onSeek = playerViewModel::seekTo,
-                    onToggleShuffle = { playerViewModel.setShuffle(!playerState.shuffle) },
-                    onToggleRepeat = playerViewModel::cycleRepeat,
-                    onToggleLike = playerViewModel::toggleFavorite,
-                    onQueueClick = { queueOpen = true },
-                    artworkUrl = playerState.currentArtwork,
-                    // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
-                    onArtistClick = playerState.current?.artistId?.let { id ->
-                        {
-                            playerOpen = false
-                            navController.navigate(Routes.artist(id))
-                        }
-                    },
-                    cover = currentCover,
-                )
+                    QueueScreen(
+                        state = playerState,
+                        artworkUrl = { track -> playerViewModel.artworkUrl(track.coverArt) },
+                        onClose = { queueOpen = false },
+                        onJumpTo = playerViewModel::jumpTo,
+                        onRemoveAt = playerViewModel::removeAt,
+                        onInsertAt = playerViewModel::insertAt,
+                        onClear = playerViewModel::clear,
+                    )
+                } else {
+                    PlayerScreen(
+                        state = playerUiState,
+                        lyrics = lyricsState,
+                        onLyricsClick = playerViewModel::loadLyrics,
+                        onCollapse = { playerOpen = false },
+                        onMoreClick = { playerMenuVisible = true },
+                        onPlayPause = playerViewModel::togglePlayPause,
+                        onNext = playerViewModel::next,
+                        onPrevious = playerViewModel::previous,
+                        onSeek = playerViewModel::seekTo,
+                        onToggleShuffle = { playerViewModel.setShuffle(!playerState.shuffle) },
+                        onToggleRepeat = playerViewModel::cycleRepeat,
+                        onToggleLike = playerViewModel::toggleFavorite,
+                        onQueueClick = { queueOpen = true },
+                        // Похожие треки: встают после текущего, не прерывая его
+                        onSimilarClick = playerViewModel::playSimilar,
+                        similarLoading = similarState.loading,
+                        similarErrorRes = similarState.errorRes,
+                        artworkUrl = playerState.currentArtwork,
+                        // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
+                        onArtistClick = playerState.current?.artistId?.let { id ->
+                            {
+                                playerOpen = false
+                                navController.navigate(Routes.artist(id))
+                            }
+                        },
+                        cover = currentCover,
+                    )
+                }
             }
-            }
-        }
-    }
-
-    if (createSheetVisible) {
-        ModalBottomSheet(
-            onDismissRequest = { createSheetVisible = false },
-        ) {
-            Text(
-                text = stringResource(R.string.create_sheet_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.create_playlist)) },
-                supportingContent = { Text(stringResource(R.string.coming_soon)) },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_title)) },
-                modifier = Modifier.clickable {
-                    createSheetVisible = false
-                    navController.navigate(Routes.SETTINGS)
-                },
-            )
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 

@@ -24,6 +24,7 @@ import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import kotlinx.coroutines.flow.collectLatest
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.service.FavoriteCacheScheduler
 import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Album
@@ -103,6 +104,7 @@ class FavoritesViewModel @Inject constructor(
     private val musicCache: MusicCacheRepository,
     private val coverCache: CoverCache,
     private val coverArtResolver: CoverArtResolver,
+    private val cacheScheduler: FavoriteCacheScheduler,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FavoritesUiState())
@@ -171,14 +173,17 @@ class FavoritesViewModel @Inject constructor(
                     )
                 }
 
-                // Авто-кэш (настройки) — отдельный сервис с уведомлением о прогрессе
+                // Авто-кэш (настройки): тихая фоновая сверка — сервис
+                // запустится только если есть нескачанные треки, уведомления
+                // «кэш уже есть» при каждом входе не будет
                 val settings = settingsStore.settings.first()
-                if (settings.autoCacheFavorites) {
-                    FavoriteCacheService.start(context)
-                }
+                cacheScheduler.startIfNeeded(starred.song)
                 if (settings.autoCacheFavoriteAlbums) {
-                    // Альбомы кэшируются целиком: и треки, и сама коллекция
-                    starred.album.forEach { FavoriteCacheService.startAlbum(context, it.id) }
+                    // Альбомы кэшируются целиком: и треки, и сама коллекция.
+                    // Тихо — итоговое уведомление «Уже скачано» не показываем
+                    starred.album.forEach {
+                        FavoriteCacheService.startAlbum(context, it.id, silent = true)
+                    }
                 }
 
                 // Дозагружаем обложки для треков, скачанных до появления

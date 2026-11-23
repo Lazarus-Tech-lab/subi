@@ -30,6 +30,10 @@ import javax.inject.Inject
  * Запускается при включении авто-кэша в настройках, при старте приложения
  * (если настройка включена) и при обновлении избранного. Уже скачанные треки
  * пропускаются — повторно сеть не трогаем.
+ *
+ * «Тихие» запросы ([Request.silent]) используются для фоновой сверки на входе:
+ * если скачивать нечего, уведомление «кэш уже есть» не показывается — сервис
+ * просто снимает foreground и гаснет.
  */
 @AndroidEntryPoint
 class FavoriteCacheService : Service() {
@@ -49,23 +53,33 @@ class FavoriteCacheService : Service() {
         super.onCreate()
         isRunning = true
         createChannel()
-        currentNotification = buildNotification("Кэширование избранного", 0, 0)
-        startForeground(NOTIFICATION_ID, currentNotification!!)
+        ensureForeground()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             cancelled = true
             synchronized(queue) { queue.clear() }
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
         // Повторный startForegroundService на работающем сервисе: подтверждаем
         // foreground (иначе система ждёт startForeground в течение 5 секунд).
-        currentNotification?.let { startForeground(NOTIFICATION_ID, it) }
+        ensureForeground()
         drain()
         return START_NOT_STICKY
+    }
+
+    /**
+     * Подтверждаем foreground. После тихой остановки [currentNotification]
+     * может быть null — тогда создаём уведомление заново.
+     */
+    private fun ensureForeground() {
+        val notification = currentNotification
+            ?: buildNotification("Кэширование избранного", 0, 0).also { currentNotification = it }
+        startForeground(NOTIFICATION_ID, notification)
     }
 
     /** Выполняет запросы из очереди по одному, пока есть работа. */
@@ -77,7 +91,7 @@ class FavoriteCacheService : Service() {
                 while (!cancelled) {
                     val request = synchronized(queue) { queue.removeFirstOrNull() } ?: break
                     // После предыдущей задачи foreground был снят — восстанавливаем
-                    currentNotification?.let { startForeground(NOTIFICATION_ID, it) }
+                    ensureForeground()
                     lastSummary = "Готово"
                     val result = runCatching {
                         when {
@@ -93,11 +107,22 @@ class FavoriteCacheService : Service() {
                         android.util.Log.e(TAG, "Кэширование: ${error.message}")
                         notifyFinal("Ошибка кэширования: ${error.message ?: "неизвестно"}")
                     }
-                    if (result.isSuccess && !cancelled) notifyFinal(result.getOrNull().orEmpty())
+                    if (result.isSuccess && !cancelled) {
+                        val work = result.getOrNull() ?: continue
+                        val nothingNew = work.downloaded == 0 && work.failed == 0
+                        // Тихая фоновая сверка: скачивать нечего — уведомление
+                        // «кэш уже есть» не показываем, просто гасим foreground
+                        if (request.silent && nothingNew) silentStop()
+                        else notifyFinal(work.text)
+                    }
                 }
             } finally {
                 workerActive = false
-                if (!cancelled && synchronized(queue) { queue.isEmpty() }) stopLater()
+                if (!cancelled) {
+                    if (synchronized(queue) { queue.isEmpty() }) stopLater()
+                    // Запрос пришёл, пока цикл выходил — не оставляем его висеть
+                    else drain()
+                }
             }
         }
     }
@@ -105,8 +130,15 @@ class FavoriteCacheService : Service() {
     /** Последняя сводка, чтобы показать её, если новый запрос пришёл во время паузы. */
     private var lastSummary: String = "Готово"
 
+    /** Результат задачи: текст сводки и число скачанных/неудачных треков. */
+    private data class WorkResult(
+        val text: String,
+        val downloaded: Int = 0,
+        val failed: Int = 0,
+    )
+
     /** Скачать альбом или плейлист целиком (контекстное меню). */
-    private suspend fun cacheCollection(id: String, isAlbum: Boolean): String {
+    private suspend fun cacheCollection(id: String, isAlbum: Boolean): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val tracks: List<ru.lazarus.subi.domain.model.PlaybackTrack>
         val name: String
@@ -132,11 +164,11 @@ class FavoriteCacheService : Service() {
                 DownloadedCollection(id, name, coverArt, tracks.size, isAlbum),
             )
             lastSummary = "Уже скачано: $name"
-            return lastSummary
+            return WorkResult(lastSummary)
         }
         var failedCount = 0
         pending.forEachIndexed { index, track ->
-            if (cancelled) return lastSummary
+            if (cancelled) return WorkResult(lastSummary)
             updateNotification(index + 1, pending.size, track.title)
             runCatching { musicCache.download(track) }
                 .onFailure {
@@ -144,7 +176,7 @@ class FavoriteCacheService : Service() {
                     android.util.Log.w(TAG, "Трек ${track.title}: ${it.message}")
                 }
         }
-        if (cancelled) return lastSummary
+        if (cancelled) return WorkResult(lastSummary)
         musicCache.markCollection(
             DownloadedCollection(id, name, coverArt, tracks.size, isAlbum),
         )
@@ -153,10 +185,10 @@ class FavoriteCacheService : Service() {
         } else {
             "Скачано ${pending.size - failedCount} из ${pending.size} треков — $name"
         }
-        return lastSummary
+        return WorkResult(lastSummary, downloaded = pending.size - failedCount, failed = failedCount)
     }
 
-    private suspend fun cacheFavorites(): String {
+    private suspend fun cacheFavorites(): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val all = client.getStarred2().song
         // Треки избранных альбомов могут быть уже скачаны — сохраняем и
@@ -168,12 +200,12 @@ class FavoriteCacheService : Service() {
 
         if (pending.isEmpty()) {
             lastSummary = "Все избранные треки уже скачаны"
-            return lastSummary
+            return WorkResult(lastSummary)
         }
 
         var failedCount = 0
         pending.forEachIndexed { index, song ->
-            if (cancelled) return lastSummary
+            if (cancelled) return WorkResult(lastSummary)
             updateNotification(index + 1, pending.size, song.title)
             runCatching { musicCache.download(song.toPlaybackTrack()) }
                 .onFailure {
@@ -187,25 +219,27 @@ class FavoriteCacheService : Service() {
         } else {
             "Скачано ${pending.size - failedCount} из ${pending.size} треков"
         }
-        return lastSummary
+        return WorkResult(lastSummary, downloaded = pending.size - failedCount, failed = failedCount)
     }
 
     /**
      * Скачать избранные альбомы целиком. Каждый альбом добавляется в реестр
      * загруженных коллекций, поэтому появится в разделе «Скачанное».
      */
-    private suspend fun cacheFavoriteAlbums(): String {
+    private suspend fun cacheFavoriteAlbums(): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val albums = client.getStarred2().album
         if (albums.isEmpty()) {
             lastSummary = "В избранном нет альбомов"
-            return lastSummary
+            return WorkResult(lastSummary)
         }
 
         var failedCount = 0
+        var downloadedTracks = 0
         albums.forEach { album ->
-            if (cancelled) return lastSummary
+            if (cancelled) return WorkResult(lastSummary)
             runCatching { cacheCollection(album.id, isAlbum = true) }
+                .onSuccess { downloadedTracks += it.downloaded }
                 .onFailure {
                     failedCount++
                     android.util.Log.w(TAG, "Альбом ${album.name}: ${it.message}")
@@ -216,7 +250,7 @@ class FavoriteCacheService : Service() {
         } else {
             "Альбомы: скачано ${albums.size - failedCount} из ${albums.size}"
         }
-        return lastSummary
+        return WorkResult(lastSummary, downloaded = downloadedTracks, failed = failedCount)
     }
 
     private fun createChannel() {
@@ -267,6 +301,12 @@ class FavoriteCacheService : Service() {
         stopForeground(STOP_FOREGROUND_DETACH)
     }
 
+    /** Тихая остановка: сверка показала, что скачивать нечего — уведомления нет. */
+    private fun silentStop() {
+        currentNotification = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
     /** Гасим сервис через паузу — но не если за это время пришла новая работа. */
     private fun stopLater() {
         scope.launch {
@@ -293,6 +333,11 @@ class FavoriteCacheService : Service() {
             val albumId: String? = null,
             val playlistId: String? = null,
             val favoriteAlbums: Boolean = false,
+            /**
+             * Фоновая сверка без участия пользователя: если скачивать нечего,
+             * итоговое уведомление «кэш уже есть» не показываем.
+             */
+            val silent: Boolean = false,
         )
 
         /** Очередь запросов: сервис один, запросов может быть несколько. */
@@ -302,11 +347,12 @@ class FavoriteCacheService : Service() {
         var isRunning: Boolean = false
             private set
 
-        fun start(context: Context) = start(context, Request())
+        /** Авто-кэш при старте/обновлении — тихо: уведомление только если есть что скачать. */
+        fun start(context: Context) = start(context, Request(silent = true))
 
         /** Скачать альбом по id с тем же уведомлением о прогрессе. */
-        fun startAlbum(context: Context, albumId: String) =
-            start(context, Request(albumId = albumId))
+        fun startAlbum(context: Context, albumId: String, silent: Boolean = false) =
+            start(context, Request(albumId = albumId, silent = silent))
 
         /** Скачать плейлист по id. */
         fun startPlaylist(context: Context, playlistId: String) =

@@ -1,5 +1,10 @@
 package ru.lazarus.subi.feature.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,8 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.AlbumCard
 import ru.lazarus.subi.core.ui.AlbumCardSkeleton
 import ru.lazarus.subi.feature.album.AlbumActionTarget
@@ -69,7 +78,7 @@ fun HomeScreen(
     onTrackClick: ((Track) -> Unit)? = null,
     onPlaylistClick: ((Playlist) -> Unit)? = null,
     onAllClick: ((HomeSectionType) -> Unit)? = null,
-    onArtistClick: (String) -> Unit = {},
+    onRandomArtistClick: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sectionSettings by viewModel.sectionSettings.collectAsStateWithLifecycle()
@@ -78,6 +87,15 @@ fun HomeScreen(
     val playAlbum = onAlbumClick ?: { album: Album -> viewModel.playAlbum(album) }
     val playTrack = onTrackClick ?: { track: Track -> viewModel.playTrack(track) }
     val playPlaylist = onPlaylistClick ?: { playlist: Playlist -> viewModel.playPlaylist(playlist) }
+
+    // Карточка «Случайный исполнитель» перекатывается каждые 5 секунд, пока
+    // главная видна (LaunchedEffect живёт ровно столько, сколько композиция)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            viewModel.rollRandomArtist()
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(
@@ -123,19 +141,14 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                item {
-                    Button(
-                        onClick = { viewModel.randomArtist(onArtistClick) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            Icons.Filled.Shuffle,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.home_random_artist))
-                    }
+                item(key = "random_artist") {
+                    val card by viewModel.randomArtistCard.collectAsStateWithLifecycle()
+                    RandomArtistCardView(
+                        artist = card,
+                        artworkUrl = { id -> viewModel.coverArtUrl(id) },
+                        onClick = { card?.let { current -> onRandomArtistClick(current.id) } },
+                        onRoll = viewModel::rollRandomArtist,
+                    )
                 }
                 items(state.sections, key = { it.type.javaClass.name }) { section ->
                     HomeSectionView(
@@ -199,6 +212,64 @@ fun HomeScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    }
+}
+
+/**
+ * Карточка «Случайный исполнитель» (по образцу Aonsoku): показывает случайного
+ * исполнителя, сама меняет его каждые несколько секунд; тап открывает экран
+ * исполнителя с кнопкой «Далее».
+ */
+@Composable
+private fun RandomArtistCardView(
+    artist: RandomArtistCard?,
+    artworkUrl: (String?) -> String?,
+    onClick: () -> Unit,
+    onRoll: () -> Unit,
+) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedContent(
+                targetState = artist,
+                transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(400)) },
+                label = "random_artist_art",
+            ) { current ->
+                AlbumArt(
+                    model = current?.let { artworkUrl(it.coverArt) },
+                    contentDescription = current?.name,
+                    modifier = Modifier.size(64.dp),
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_random_artist),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                AnimatedContent(
+                    targetState = artist?.name,
+                    transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(400)) },
+                    label = "random_artist_name",
+                ) { name ->
+                    Text(
+                        text = name ?: "…",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(onClick = onRoll) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.home_random_artist_roll),
+                )
+            }
+        }
     }
 }
 

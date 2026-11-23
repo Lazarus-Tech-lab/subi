@@ -54,30 +54,40 @@ class ArtistViewModel @Inject constructor(
                 val client = clientFactory.get()
                     ?: error("Сессия не найдена")
                 val artist = client.getArtist(artistId)
-                val top = runCatching { client.getTopSongs(artist.name, 20).song }
-                    .getOrDefault(emptyList())
-                // Биография — необязательная часть: без агентов Navidrome
-                // возвращает пустую строку, ошибку просто игнорируем
-                val bio = runCatching { client.getArtistInfo2(artistId).biography }
-                    .onFailure { android.util.Log.w("SubiArtist", "Биография: ${it.message}") }
-                    .getOrNull()
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
+                // Основные данные есть — показываем страницу сразу, не дожидаясь
+                // топ-треков и биографии: они необязательные, а на медленных
+                // серверах грузятся секундами (часто через внешние сервисы)
                 _state.update {
                     it.copy(
                         loading = false,
                         name = artist.name,
                         coverArt = artist.coverArt,
                         albums = artist.album,
-                        topSongs = top,
                         starred = artist.starred != null,
-                        biography = bio,
                     )
                 }
                 viewModelScope.launch(Dispatchers.IO) {
                     coverArtResolver.ensure(artist.coverArt)
                     artist.album.forEach { coverArtResolver.ensure(it.coverArt) }
-                    top.forEach { coverArtResolver.ensure(it.coverArt) }
+                }
+                // Топ-треки: параллельно с биографией, вставляем когда готовы
+                viewModelScope.launch {
+                    val top = runCatching { client.getTopSongs(artist.name, 20).song }
+                        .getOrDefault(emptyList())
+                    _state.update { it.copy(topSongs = top) }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        top.forEach { coverArtResolver.ensure(it.coverArt) }
+                    }
+                }
+                // Биография — необязательная часть: без агентов Navidrome
+                // возвращает пустую строку, ошибку просто игнорируем
+                viewModelScope.launch {
+                    val bio = runCatching { client.getArtistInfo2(artistId).biography }
+                        .onFailure { android.util.Log.w("SubiArtist", "Биография: ${it.message}") }
+                        .getOrNull()
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                    if (bio != null) _state.update { it.copy(biography = bio) }
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message) }
@@ -93,6 +103,27 @@ class ArtistViewModel @Inject constructor(
     fun shuffleTopSongs() {
         val tracks = _state.value.topSongs.map { it.toPlaybackTrack() }.shuffled()
         if (tracks.isNotEmpty()) playerController.play(tracks)
+    }
+
+    /**
+     * Следующий случайный исполнитель — для кнопки «Далее» на экране,
+     * открытом через «Случайный исполнитель». Текущего стараемся не повторять.
+     */
+    fun nextRandomArtist(onFound: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val client = clientFactory.get()
+                    ?: error("Нет активной сессии сервера")
+                val others = client.getArtists().index.flatMap { it.artist }
+                    .filter { it.id != artistId }
+                val withCover = others.filter { !it.coverArt.isNullOrBlank() }
+                val next = (withCover.ifEmpty { others }).randomOrNull()
+                    ?: error("В каталоге нет исполнителей")
+                onFound(next.id)
+            }.onFailure {
+                android.util.Log.w("SubiArtist", "Следующий исполнитель: ${it.message}")
+            }
+        }
     }
 
     fun playAlbum(album: Album) {

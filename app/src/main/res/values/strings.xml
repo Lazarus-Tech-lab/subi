@@ -5,7 +5,7 @@
     <string name="tab_home">Главная</string>
     <string name="tab_search">Поиск</string>
     <string name="tab_library">Библиотека</string>
-    <string name="tab_create">Создать</string>
+    <string name="tab_profile">Профиль</string>
 
     <!-- Заглушки экранов (Фазы 0) -->
     <string name="placeholder_home_title">Главная</string>
@@ -15,11 +15,8 @@
     <string name="placeholder_library_title">Библиотека</string>
     <string name="placeholder_library_subtitle">Избранное и каталог появятся в Фазах 2–4</string>
 
-    <!-- Лист «Создать» -->
-    <string name="create_sheet_title">Создать</string>
+    <!-- Разделы, переиспользуемые в меню плеера -->
     <string name="settings_title">Настройки</string>
-    <string name="create_playlist">Новый плейлист</string>
-    <string name="coming_soon">Скоро</string>
 
     <!-- Экран входа (Фаза 1) -->
     <string name="login_title">Вход</string>
@@ -97,6 +94,8 @@
     <string name="player_remove_favorite">Убрать из избранного</string>
     <string name="player_stop">Остановить и закрыть плеер</string>
     <string name="home_random_artist">Случайный исполнитель</string>
+    <string name="home_random_artist_next">Далее</string>
+    <string name="home_random_artist_roll">Показать другого</string>
     <string name="home_customize">Настроить главную</string>
     <string name="player_empty_queue">Очередь пуста</string>
     <!-- Офлайн-кэш музыки (docs/PLAN.md, фаза 6) -->
@@ -104,6 +103,11 @@
     <string name="player_download_hint">Будет доступен без сети</string>
     <string name="player_remove_download">Удалить загрузку</string>
     <string name="player_download_remove_hint">Освободить место на устройстве</string>
+
+    <!-- Похожие треки: getSimilarSongs2 вместо хвоста очереди (docs/UX.md §1.3) -->
+    <string name="player_similar">Похожие треки</string>
+    <string name="player_similar_error">Не удалось подобрать похожие треки</string>
+    <string name="player_similar_empty">Похожие треки не найдены</string>
 
     <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
     <string name="queue_empty">Очередь пуста</string>

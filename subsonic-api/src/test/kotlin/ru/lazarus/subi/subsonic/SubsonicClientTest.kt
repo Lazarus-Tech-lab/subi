@@ -194,4 +194,20 @@ class SubsonicClientTest {
         assertEquals("/rest/getArtist", request!!.requestUrl!!.encodedPath)
         assertEquals("5432", request.requestUrl!!.queryParameter("id"))
     }
+
+    @Test
+    fun `getSimilarSongs2 passes id and count and unwraps songs`() = runBlocking {
+        val body = """{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":[{"id":"s1","title":"Song 1","isDir":false,"duration":200,"suffix":"mp3"},{"id":"s2","title":"Song 2","isDir":false,"duration":180,"suffix":"mp3"}]}}}"""
+        enqueueJson(body)
+
+        val result = client.getSimilarSongs2("42", 20)
+
+        assertEquals(2, result.song.size)
+        assertEquals("Song 1", result.song.first().title)
+        val request = server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull(request)
+        assertEquals("/rest/getSimilarSongs2", request!!.requestUrl!!.encodedPath)
+        assertEquals("42", request.requestUrl!!.queryParameter("id"))
+        assertEquals("20", request.requestUrl!!.queryParameter("count"))
+    }
 }

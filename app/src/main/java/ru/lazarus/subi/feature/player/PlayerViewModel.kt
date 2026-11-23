@@ -1,5 +1,6 @@
 package ru.lazarus.subi.feature.player
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -8,12 +9,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
+import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.LyricsLine
@@ -25,6 +29,16 @@ data class LyricsUiState(
     val plain: String? = null,
     val error: String? = null,
 )
+
+/** Состояние подбора похожих треков (getSimilarSongs2, docs/UX.md §1.3). */
+data class SimilarUiState(
+    val loading: Boolean = false,
+    /** Ресурс сообщения об ошибке подбора; null — ошибки нет. */
+    @StringRes val errorRes: Int? = null,
+)
+
+/** Сколько похожих треков запрашиваем у сервера — «небольшая» очередь. */
+private const val SIMILAR_COUNT = 20
 
 /**
  * Фасад плеера для Compose (docs/ARCHITECTURE.md §4.2).
@@ -51,6 +65,9 @@ class PlayerViewModel @Inject constructor(
     private val _lyrics = MutableStateFlow(LyricsUiState())
     val lyrics: StateFlow<LyricsUiState> = _lyrics.asStateFlow()
     private var lyricsForTrackId: String? = null
+
+    private val _similar = MutableStateFlow(SimilarUiState())
+    val similar: StateFlow<SimilarUiState> = _similar.asStateFlow()
 
     /**
      * Загрузить текст текущего трека (OpenSubsonic → обычный getLyrics).
@@ -94,6 +111,58 @@ class PlayerViewModel @Inject constructor(
     init {
         // Подключаемся сразу: если сервис уже играет — восстанавливаем UI
         controller.connect()
+        // Ошибка/загрузка подбора живёт только до смены трека
+        viewModelScope.launch {
+            state.map { it.current?.id }.distinctUntilChanged().collect {
+                _similar.value = SimilarUiState()
+            }
+        }
+    }
+
+    /**
+     * Добавить похожие треки [SIMILAR_COUNT] штук после текущего.
+     *
+     * Текущий трек не прерывается: всё, что идёт после него в очереди,
+     * заменяется на похожие (getSimilarSongs2). Сервер отдаёт до
+     * [SIMILAR_COUNT] треков, сам текущий из них исключается. Ошибка
+     * подбора не роняет плеер — только показывается под рядом кнопок.
+     */
+    fun playSimilar() {
+        val track = state.value.current ?: return
+        if (_similar.value.loading) return
+        _similar.value = SimilarUiState(loading = true)
+        viewModelScope.launch {
+            val result = runCatching {
+                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+                // ID3-версия основная, но некоторые серверы отдают только getSimilarSongs
+                val songs = runCatching { client.getSimilarSongs2(track.id, SIMILAR_COUNT) }
+                    .getOrNull()?.song?.takeIf { it.isNotEmpty() }
+                    ?: client.getSimilarSongs(track.id, SIMILAR_COUNT).song
+                songs.map { it.toPlaybackTrack() }.filter { it.id != track.id }
+            }
+            // За время запроса трек мог смениться — подбор уже неактуален
+            if (state.value.current?.id != track.id) return@launch
+            val similarTracks = result.getOrNull()
+            when {
+                result.isFailure -> {
+                    android.util.Log.w(
+                        "SubiPlayer",
+                        "Не удалось подобрать похожие треки: ${result.exceptionOrNull()?.message}",
+                    )
+                    _similar.value = SimilarUiState(errorRes = R.string.player_similar_error)
+                }
+
+                similarTracks.isNullOrEmpty() -> {
+                    _similar.value = SimilarUiState(errorRes = R.string.player_similar_empty)
+                }
+
+                else -> {
+                    _similar.value = SimilarUiState()
+                    // Текущий трек не прерываем: похожие встают после него
+                    controller.replaceAfterCurrent(similarTracks)
+                }
+            }
+        }
     }
 
     fun play(tracks: List<PlaybackTrack>, startIndex: Int = 0) =

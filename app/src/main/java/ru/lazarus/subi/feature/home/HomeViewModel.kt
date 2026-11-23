@@ -34,6 +34,13 @@ data class HomeUiState(
     val error: String? = null,
 )
 
+/** Карточка «Случайный исполнитель» на главной (меняется каждые несколько секунд). */
+data class RandomArtistCard(
+    val id: String,
+    val name: String,
+    val coverArt: String?,
+)
+
 /** Один пункт настроек главного экрана. */
 data class HomeSectionSetting(
     val typeName: String,
@@ -69,6 +76,16 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    /** Карточка «Случайный исполнитель» — по образцу Aonsoku. */
+    private val _randomArtistCard = MutableStateFlow<RandomArtistCard?>(null)
+    val randomArtistCard: StateFlow<RandomArtistCard?> = _randomArtistCard.asStateFlow()
+
+    /**
+     * Весь каталог исполнителей — карточка перекатывается без сетевых запросов.
+     * `null` — ещё не грузили, пусто — загрузка не удалась (повтор по refresh).
+     */
+    private var artistPool: List<ru.lazarus.subi.subsonic.Artist>? = null
+
     /** Состояние переключателей «какие разделы показывать». */
     val sectionSettings: StateFlow<List<HomeSectionSetting>> =
         settingsStore.settings.map { prefs ->
@@ -87,6 +104,8 @@ class HomeViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(refreshing = true, error = null) }
+            // Pull-to-refresh обновляет и каталог для карточки случайного исполнителя
+            artistPool = null
             val client = clientFactory.get()
             if (client == null) {
                 _state.update { it.copy(loading = false, refreshing = false, error = "Сессия не найдена") }
@@ -148,6 +167,9 @@ class HomeViewModel @Inject constructor(
                 )
             }
 
+            // Первый показ карточки «Случайный исполнитель»
+            rollRandomArtist()
+
             // Кладём обложки ленты в постоянный кэш — офлайн каталог без картинок
             val coverIds = sections.flatMap { section ->
                 when (val content = section.content) {
@@ -162,21 +184,37 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** Открыть случайного исполнителя из каталога (docs/UX.md §2.1). */
-    fun randomArtist(onFound: (String) -> Unit) {
+    /**
+     * Перекатить карточку «Случайный исполнитель»: случайный из каталога,
+     * повтор подряд исключён. Сетевой запрос — только при первой загрузке
+     * списка исполнителей (дальше карточка меняется из памяти).
+     */
+    fun rollRandomArtist() {
         viewModelScope.launch {
             runCatching {
-                val client = clientFactory.get()
-                    ?: error("Нет активной сессии сервера")
-                val artists = client.getArtists().index.flatMap { it.artist }
+                val artists = artistPool ?: loadArtists() ?: return@runCatching
+                if (artists.isEmpty()) return@runCatching
                 val withCover = artists.filter { !it.coverArt.isNullOrBlank() }
-                val artist = (withCover.ifEmpty { artists }).randomOrNull()
-                    ?: error("В каталоге нет исполнителей")
-                onFound(artist.id)
-            }.onFailure { error ->
-                android.util.Log.w("SubiHome", "Случайный исполнитель: ${error.message}")
+                val pool = withCover.ifEmpty { artists }
+                val previousId = _randomArtistCard.value?.id
+                val candidates = if (previousId != null) pool.filter { it.id != previousId } else pool
+                val picked = candidates.ifEmpty { pool }.random()
+                _randomArtistCard.value = RandomArtistCard(picked.id, picked.name, picked.coverArt)
+                // Обложку кладём в постоянный кэш — карточка не моргает при смене
+                coverArtResolver.ensure(picked.coverArt)
+            }.onFailure {
+                android.util.Log.w("SubiHome", "Карточка случайного исполнителя: ${it.message}")
             }
         }
+    }
+
+    /** Каталог исполнителей для карточки; при ошибке — пусто (без запросов каждые 5 с). */
+    private suspend fun loadArtists(): List<ru.lazarus.subi.subsonic.Artist>? {
+        val client = clientFactory.get() ?: return null
+        return runCatching { client.getArtists().index.flatMap { it.artist } }
+            .onSuccess { artistPool = it }
+            .onFailure { artistPool = emptyList() }
+            .getOrNull()
     }
 
     /** Включить/выключить секцию главной и сразу обновить ленту. */

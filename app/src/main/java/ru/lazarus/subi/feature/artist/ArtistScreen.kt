@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +56,10 @@ fun ArtistScreen(
     artistId: String,
     onBack: () -> Unit,
     onAlbumClick: (String) -> Unit = {},
+    /** Исполнитель открыт через «Случайный исполнитель» — показываем «Далее». */
+    randomMode: Boolean = false,
+    /** Переход к следующему случайному исполнителю (только в [randomMode]). */
+    onNextArtist: ((String) -> Unit)? = null,
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -67,6 +72,20 @@ fun ArtistScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
+                },
+                actions = {
+                    // Кнопка «Далее» — только если открыт через случайного исполнителя
+                    if (randomMode) {
+                        TextButton(onClick = { onNextArtist?.let { next -> viewModel.nextRandomArtist(next) } }) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text(stringResource(R.string.home_random_artist_next))
+                        }
                     }
                 },
             )
@@ -85,7 +104,7 @@ fun ArtistScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // Шапка
-                    item {
+                    item(key = "artist_header") {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -164,7 +183,7 @@ fun ArtistScreen(
                 }
 
                 if (state.topSongs.isNotEmpty()) {
-                        item {
+                        item(key = "top_title") {
                             Text(
                                 text = "Популярные треки",
                                 style = MaterialTheme.typography.titleMedium,
@@ -205,7 +224,7 @@ fun ArtistScreen(
                     }
 
                     if (state.albums.isNotEmpty()) {
-                        item {
+                        item(key = "albums_title") {
                             Text(
                                 text = stringResource(R.string.favorites_albums),
                                 style = MaterialTheme.typography.titleMedium,
@@ -244,7 +263,7 @@ fun ArtistScreen(
                         }
                     }
 
-                    item { Spacer(Modifier.height(24.dp)) }
+                    item(key = "artist_end_spacer") { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }
