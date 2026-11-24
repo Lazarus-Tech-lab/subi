@@ -31,14 +31,15 @@ data class AlbumUiState(
 
 /** Экран альбома: треки, «Играть» и «Перемешать» (docs/UX.md §3.1). */
 @HiltViewModel
-class AlbumViewModel @Inject constructor(
+class AlbumViewModel
+@Inject
+constructor(
     savedStateHandle: SavedStateHandle,
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
-
     private val albumId: String = savedStateHandle["albumId"] ?: ""
 
     private val _state = MutableStateFlow(AlbumUiState())
@@ -48,10 +49,11 @@ class AlbumViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Сначала сервер, при отсутствии сети — полные данные из кэша
-                val album = runCatching { clientFactory.get()?.getAlbum(albumId) }
-                    .getOrNull()
-                    ?: musicCache.cachedAlbum(albumId)
-                    ?: error("Альбом недоступен: нет соединения и кэша")
+                val album =
+                    runCatching { clientFactory.get()?.getAlbum(albumId) }
+                        .getOrNull()
+                        ?: musicCache.cachedAlbum(albumId)
+                        ?: error("Альбом недоступен: нет соединения и кэша")
                 musicCache.saveAlbum(album)
                 _state.update {
                     it.copy(
@@ -80,7 +82,10 @@ class AlbumViewModel @Inject constructor(
     }
 
     fun shuffle() {
-        val tracks = _state.value.songs.map { it.toPlaybackTrack() }.shuffled()
+        val tracks =
+            _state.value.songs
+                .map { it.toPlaybackTrack() }
+                .shuffled()
         if (tracks.isNotEmpty()) playerController.play(tracks)
     }
 
@@ -89,14 +94,19 @@ class AlbumViewModel @Inject constructor(
             val starred = _state.value.starred
             runCatching {
                 val client = clientFactory.get() ?: error("Нет сессии")
-                if (starred) client.unstar(albumIds = listOf(albumId))
-                else client.star(albumIds = listOf(albumId))
+                if (starred) {
+                    client.unstar(albumIds = listOf(albumId))
+                } else {
+                    client.star(albumIds = listOf(albumId))
+                }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
         }
     }
 
-    fun coverArtUrl(id: String?, size: Int = 400): String? =
-        coverArtResolver.model(id, size)
+    fun coverArtUrl(
+        id: String?,
+        size: Int = 400,
+    ): String? = coverArtResolver.model(id, size)
 }

@@ -6,12 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -20,10 +20,9 @@ import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
-import ru.lazarus.subi.domain.repository.MusicCacheRepository
-import kotlinx.coroutines.flow.collectLatest
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.FavoriteCacheScheduler
 import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
@@ -32,6 +31,7 @@ import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Playlist
 import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
+import javax.inject.Inject
 
 /** Тег логов экрана избранного. */
 private const val TAG = "SubiFavorites"
@@ -71,12 +71,14 @@ data class FavoritesUiState(
         get() = if (onlyDownloaded || error != null) cachedSongs else songs
 
     val hasCachedContent: Boolean
-        get() = cachedSongs.isNotEmpty() || downloadedAlbums.isNotEmpty() ||
-            downloadedPlaylists.isNotEmpty()
+        get() =
+            cachedSongs.isNotEmpty() || downloadedAlbums.isNotEmpty() ||
+                downloadedPlaylists.isNotEmpty()
 
     val isEmpty: Boolean
-        get() = !loading && songs.isEmpty() && albums.isEmpty() &&
-            artists.isEmpty() && playlists.isEmpty() && !hasCachedContent
+        get() =
+            !loading && songs.isEmpty() && albums.isEmpty() &&
+                artists.isEmpty() && playlists.isEmpty() && !hasCachedContent
 }
 
 /** Запись кэша → строка списка избранного (без обращения к серверу). */
@@ -96,7 +98,9 @@ private fun ru.lazarus.subi.domain.model.PlaybackTrack.toSong() = Song(
  * воспроизведение понравившихся треков через [PlayerController].
  */
 @HiltViewModel
-class FavoritesViewModel @Inject constructor(
+class FavoritesViewModel
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
@@ -106,7 +110,6 @@ class FavoritesViewModel @Inject constructor(
     private val coverArtResolver: CoverArtResolver,
     private val cacheScheduler: FavoriteCacheScheduler,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(FavoritesUiState())
     val state: StateFlow<FavoritesUiState> = _state.asStateFlow()
 
@@ -116,23 +119,27 @@ class FavoritesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            musicCache.cachedTracks()
+            musicCache
+                .cachedTracks()
                 .map { tracks -> tracks.map { it.id }.toSet() }
                 .collectLatest { ids -> _state.update { it.copy(downloadedIds = ids) } }
         }
         viewModelScope.launch {
-            musicCache.cachedTracks()
+            musicCache
+                .cachedTracks()
                 // В офлайне показываем только треки, лайкнутые отдельно —
                 // треки из кэша альбома в избранном быть не должны
                 .map { tracks -> tracks.filter { it.starred }.map { it.toSong() } }
                 .collectLatest { tracks -> _state.update { it.copy(cachedSongs = tracks) } }
         }
         viewModelScope.launch {
-            musicCache.downloadedAlbums()
+            musicCache
+                .downloadedAlbums()
                 .collectLatest { list -> _state.update { it.copy(downloadedAlbums = list) } }
         }
         viewModelScope.launch {
-            musicCache.downloadedPlaylists()
+            musicCache
+                .downloadedPlaylists()
                 .collectLatest { list -> _state.update { it.copy(downloadedPlaylists = list) } }
         }
         refresh()
@@ -163,8 +170,9 @@ class FavoritesViewModel @Inject constructor(
             try {
                 val starred = client.getStarred2()
                 // Плейлисты — отдельный запрос (getStarred2 их не возвращает)
-                val playlists = runCatching { client.getPlaylists().playlist }
-                    .getOrDefault(emptyList())
+                val playlists =
+                    runCatching { client.getPlaylists().playlist }
+                        .getOrDefault(emptyList())
                 // Синхронизируем признак лайка у кэша: треки альбомов,
                 // которые не лайкнуты отдельно, из офлайн-избранного уйдут
                 musicCache.updateStarredIds(starred.song.map { it.id }.toSet())
@@ -202,10 +210,11 @@ class FavoritesViewModel @Inject constructor(
                         musicCache.cachedTracks().first().forEach { track ->
                             coverCache.ensure(track.coverArt, 300)
                         }
-                        (starred.album.map { it.coverArt } +
-                            starred.artist.map { it.coverArt } +
-                            starred.song.map { it.coverArt })
-                            .distinct()
+                        (
+                            starred.album.map { it.coverArt } +
+                                starred.artist.map { it.coverArt } +
+                                starred.song.map { it.coverArt }
+                            ).distinct()
                             .forEach { coverArtResolver.ensure(it) }
                     }
                 }
@@ -278,7 +287,11 @@ class FavoritesViewModel @Inject constructor(
     }
 
     /** Снять звезду у сущности; при успехе применить [onRemoved]. */
-    private fun unstar(id: String, isTrack: Boolean = false, onRemoved: () -> Unit) {
+    private fun unstar(
+        id: String,
+        isTrack: Boolean = false,
+        onRemoved: () -> Unit,
+    ) {
         viewModelScope.launch {
             try {
                 clientFactory.get()?.unstar(ids = listOf(id))
@@ -298,13 +311,17 @@ class FavoritesViewModel @Inject constructor(
      *
      * @return `null`, если обложки нет или сессии нет — UI покажет фолбэк.
      */
-    fun coverArtUrl(coverArtId: String?, size: Int? = null): String? =
-        clientFactory.coverArtUrl(coverArtId, size, signed = false)
+    fun coverArtUrl(
+        coverArtId: String?,
+        size: Int? = null,
+    ): String? = clientFactory.coverArtUrl(coverArtId, size, signed = false)
 
     /**
      * Обложка для уже скачанного трека/альбома берём с диска — иначе в офлайне
      * картинка не загрузится. Если локальной копии нет, фолбэк на сервер.
      */
-    fun cachedArtworkUrl(coverArtId: String?, size: Int = 300): String? =
-        coverArtResolver.model(coverArtId, size)
+    fun cachedArtworkUrl(
+        coverArtId: String?,
+        size: Int = 300,
+    ): String? = coverArtResolver.model(coverArtId, size)
 }

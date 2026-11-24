@@ -8,10 +8,12 @@ package ru.lazarus.subi.subsonic
  * пользователя и параметры запроса, но не одноразовую соль/токен.
  */
 interface SubsonicResponseCache {
-
     fun get(key: String): String?
 
-    fun put(key: String, value: String)
+    fun put(
+        key: String,
+        value: String,
+    )
 
     /** Вызван после ответа из кэша (сети не было). */
     fun onCacheHit() = Unit

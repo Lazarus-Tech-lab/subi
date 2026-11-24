@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,13 +12,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.data.session.SearchHistoryStore
 import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.data.session.SearchHistoryStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
+import javax.inject.Inject
 
 /** Тег логов экрана поиска. */
 private const val TAG = "SubiSearch"
@@ -55,19 +55,29 @@ sealed interface SearchResult {
 
 /** Ошибка поиска. */
 sealed interface SearchError {
-    data class Network(val message: String) : SearchError
-    data class Server(val code: Int, val message: String) : SearchError
-    data class Unknown(val message: String) : SearchError
+    data class Network(
+        val message: String,
+    ) : SearchError
+
+    data class Server(
+        val code: Int,
+        val message: String,
+    ) : SearchError
+
+    data class Unknown(
+        val message: String,
+    ) : SearchError
 }
 
 @HiltViewModel
-class SearchViewModel @Inject constructor(
+class SearchViewModel
+@Inject
+constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val historyStore: SearchHistoryStore,
     private val coverArtResolver: CoverArtResolver,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -113,84 +123,89 @@ class SearchViewModel @Inject constructor(
 
         Log.d(TAG, "Поиск: запрос «$query»")
 
-        searchJob = viewModelScope.launch {
-            val client = clientFactory.get()
-            if (client == null) {
-                _state.update { it.copy(loading = false, error = SearchError.Unknown("Сессия не найдена")) }
-                return@launch
-            }
-
-            try {
-                val response = client.search3(
-                    query = query,
-                    artistCount = 50,
-                    albumCount = 50,
-                    songCount = 50,
-                )
-
-                val hasResults = response.artist.isNotEmpty() ||
-                    response.album.isNotEmpty() ||
-                    response.song.isNotEmpty()
-
-                Log.d(
-                    TAG,
-                    "Поиск: ответ получен. Запрос «${current.query.trim()}» → " +
-                        "artists=${response.artist.size}, albums=${response.album.size}, songs=${response.song.size}, hasResults=$hasResults",
-                )
-                Log.d(TAG, "Поиск: тело ответа → $response")
-
-                val result = if (hasResults) {
-                    SearchResult.Success(
-                        artists = response.artist,
-                        albums = response.album,
-                        songs = response.song,
-                    )
-                } else {
-                    SearchResult.Empty
+        searchJob =
+            viewModelScope.launch {
+                val client = clientFactory.get()
+                if (client == null) {
+                    _state.update { it.copy(loading = false, error = SearchError.Unknown("Сессия не найдена")) }
+                    return@launch
                 }
 
-                historyStore.add(query)
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        result = result,
-                        history = historyStore.getHistory(),
+                try {
+                    val response =
+                        client.search3(
+                            query = query,
+                            artistCount = 50,
+                            albumCount = 50,
+                            songCount = 50,
+                        )
+
+                    val hasResults =
+                        response.artist.isNotEmpty() ||
+                            response.album.isNotEmpty() ||
+                            response.song.isNotEmpty()
+
+                    Log.d(
+                        TAG,
+                        "Поиск: ответ получен. Запрос «${current.query.trim()}» → " +
+                            "artists=${response.artist.size}, albums=${response.album.size}, songs=${response.song.size}, hasResults=$hasResults",
                     )
-                }
-                if (result is SearchResult.Success) {
-                    viewModelScope.launch(Dispatchers.IO) {
-                        (result.artists.map { it.coverArt } +
-                            result.albums.map { it.coverArt } +
-                            result.songs.map { it.coverArt })
-                            .distinct()
-                            .forEach { coverArtResolver.ensure(it) }
+                    Log.d(TAG, "Поиск: тело ответа → $response")
+
+                    val result =
+                        if (hasResults) {
+                            SearchResult.Success(
+                                artists = response.artist,
+                                albums = response.album,
+                                songs = response.song,
+                            )
+                        } else {
+                            SearchResult.Empty
+                        }
+
+                    historyStore.add(query)
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            result = result,
+                            history = historyStore.getHistory(),
+                        )
+                    }
+                    if (result is SearchResult.Success) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            (
+                                result.artists.map { it.coverArt } +
+                                    result.albums.map { it.coverArt } +
+                                    result.songs.map { it.coverArt }
+                                ).distinct()
+                                .forEach { coverArtResolver.ensure(it) }
+                        }
+                    }
+                    Log.d(
+                        TAG,
+                        "Поиск: финальное состояние: loading=${_state.value.loading}, " +
+                            "result=$result, error=${_state.value.error}, query=${current.query}",
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SubsonicException) {
+                    Log.e(TAG, "Поиск: ошибка сервера. Запрос «${current.query.trim()}» → code=${e.code}, message=${e.message}")
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = SearchError.Server(e.code, e.message ?: "Ошибка сервера"),
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Поиск: ошибка сети/клиента. Запрос «${current.query.trim()}» → ${e.message}")
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = SearchError.Network(e.message ?: "Ошибка сети"),
+                        )
                     }
                 }
-                Log.d(
-                    TAG,
-                    "Поиск: финальное состояние: loading=${_state.value.loading}, " +
-                        "result=$result, error=${_state.value.error}, query=${current.query}",
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SubsonicException) {
-                Log.e(TAG, "Поиск: ошибка сервера. Запрос «${current.query.trim()}» → code=${e.code}, message=${e.message}")
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        error = SearchError.Server(e.code, e.message ?: "Ошибка сервера"),
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Поиск: ошибка сети/клиента. Запрос «${current.query.trim()}» → ${e.message}")
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        error = SearchError.Network(e.message ?: "Ошибка сети"),
-                    )
-                }
             }
-        }
     }
 
     /** Сбросить результат поиска. */
@@ -204,8 +219,10 @@ class SearchViewModel @Inject constructor(
      * авторизацию добавляет `SubsonicCoverArtFetcher`. `null`, если идентификатор
      * обложки отсутствует — UI покажет фолбэк (иконку) вместо картинки.
      */
-    fun coverArtModel(coverArtId: String?, size: Int? = null): Any? =
-        coverArtResolver.model(coverArtId, size ?: 300)
+    fun coverArtModel(
+        coverArtId: String?,
+        size: Int? = null,
+    ): Any? = coverArtResolver.model(coverArtId, size ?: 300)
 
     /**
      * Воспроизвести список найденных треков, начиная с нажатого (docs/UX.md §3).

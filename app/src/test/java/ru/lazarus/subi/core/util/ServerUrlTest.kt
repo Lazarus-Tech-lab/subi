@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ServerUrlTest {
-
     @Test
     fun `adds https scheme when missing`() {
         assertEquals("https://music.example.com", ServerUrl.normalize("music.example.com"))

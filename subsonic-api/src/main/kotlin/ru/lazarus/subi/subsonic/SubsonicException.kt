@@ -8,7 +8,6 @@ class SubsonicException(
     val code: Int,
     serverMessage: String? = null,
 ) : Exception(serverMessage ?: "Subsonic error $code") {
-
     /** true для ошибок аутентификации (40, 41). */
     val isAuthenticated: Boolean get() = code in listOf(40, 41)
 }

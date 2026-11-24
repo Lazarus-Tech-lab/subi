@@ -93,7 +93,9 @@ fun CatalogDetailScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+
                 error != null -> Text(error, modifier = Modifier.align(Alignment.Center))
+
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item {
                         Column(
@@ -128,8 +130,11 @@ fun CatalogDetailScreen(
                                         Icon(
                                             if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             contentDescription = if (starred) "Убрать из избранного" else "В избранное",
-                                            tint = if (starred) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (starred) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         )
                                     }
                                 }
@@ -138,8 +143,11 @@ fun CatalogDetailScreen(
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (onArtistClick != null) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (onArtistClick != null) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     modifier = if (onArtistClick != null) {
                                         Modifier.clickable(onClick = onArtistClick)
                                     } else {

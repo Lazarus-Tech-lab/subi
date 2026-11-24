@@ -31,7 +31,9 @@ data class StoredSession(
  * деградирует в сессию «только в памяти», а не падает.
  */
 @Singleton
-class SessionStore @Inject constructor(
+class SessionStore
+@Inject
+constructor(
     @ApplicationContext context: Context,
 ) {
     private val prefs: SharedPreferences? by lazy { createPrefs(context) }
@@ -90,9 +92,11 @@ class SessionStore @Inject constructor(
     }
 
     private fun createPrefs(context: Context): SharedPreferences? = try {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
+        val masterKey =
+            MasterKey
+                .Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
         @Suppress("DEPRECATION") // лучший доступный API в security-crypto 1.1.0
         EncryptedSharedPreferences.create(
             context,

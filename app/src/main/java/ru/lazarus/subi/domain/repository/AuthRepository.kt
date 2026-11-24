@@ -48,13 +48,17 @@ data class LoginError(
 )
 
 sealed interface LoginResult {
-    data class Success(val serverInfo: ServerInfo) : LoginResult
-    data class Failure(val error: LoginError) : LoginResult
+    data class Success(
+        val serverInfo: ServerInfo,
+    ) : LoginResult
+
+    data class Failure(
+        val error: LoginError,
+    ) : LoginResult
 }
 
 /** Контракт аутентификации: вход, выход, состояние сессии. */
 interface AuthRepository {
-
     /** Текущая сессия; `null` — требуется вход. */
     val session: StateFlow<Session?>
 

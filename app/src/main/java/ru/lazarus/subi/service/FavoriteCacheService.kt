@@ -39,6 +39,7 @@ import javax.inject.Inject
 class FavoriteCacheService : Service() {
 
     @Inject lateinit var clientFactory: SubsonicClientFactory
+
     @Inject lateinit var musicCache: MusicCacheRepository
 
     // Загрузка — сетевой/дисковый IO, главный поток должен оставаться свободным
@@ -97,9 +98,12 @@ class FavoriteCacheService : Service() {
                         when {
                             request.albumId != null ->
                                 cacheCollection(request.albumId, isAlbum = true)
+
                             request.playlistId != null ->
                                 cacheCollection(request.playlistId, isAlbum = false)
+
                             request.favoriteAlbums -> cacheFavoriteAlbums()
+
                             else -> cacheFavorites()
                         }
                     }
@@ -112,16 +116,22 @@ class FavoriteCacheService : Service() {
                         val nothingNew = work.downloaded == 0 && work.failed == 0
                         // Тихая фоновая сверка: скачивать нечего — уведомление
                         // «кэш уже есть» не показываем, просто гасим foreground
-                        if (request.silent && nothingNew) silentStop()
-                        else notifyFinal(work.text)
+                        if (request.silent && nothingNew) {
+                            silentStop()
+                        } else {
+                            notifyFinal(work.text)
+                        }
                     }
                 }
             } finally {
                 workerActive = false
                 if (!cancelled) {
-                    if (synchronized(queue) { queue.isEmpty() }) stopLater()
-                    // Запрос пришёл, пока цикл выходил — не оставляем его висеть
-                    else drain()
+                    if (synchronized(queue) { queue.isEmpty() }) {
+                        stopLater()
+                    } else {
+                        // Запрос пришёл, пока цикл выходил — не оставляем его висеть
+                        drain()
+                    }
                 }
             }
         }
@@ -353,16 +363,13 @@ class FavoriteCacheService : Service() {
         fun start(context: Context) = start(context, Request(silent = true))
 
         /** Скачать альбом по id с тем же уведомлением о прогрессе. */
-        fun startAlbum(context: Context, albumId: String, silent: Boolean = false) =
-            start(context, Request(albumId = albumId, silent = silent))
+        fun startAlbum(context: Context, albumId: String, silent: Boolean = false) = start(context, Request(albumId = albumId, silent = silent))
 
         /** Скачать плейлист по id. */
-        fun startPlaylist(context: Context, playlistId: String) =
-            start(context, Request(playlistId = playlistId))
+        fun startPlaylist(context: Context, playlistId: String) = start(context, Request(playlistId = playlistId))
 
         /** Скачать все избранные альбомы целиком (настройка «Кэшировать избранные альбомы»). */
-        fun startFavoriteAlbums(context: Context) =
-            start(context, Request(favoriteAlbums = true))
+        fun startFavoriteAlbums(context: Context) = start(context, Request(favoriteAlbums = true))
 
         private fun start(context: Context, request: Request) {
             synchronized(queue) { queue.addLast(request) }

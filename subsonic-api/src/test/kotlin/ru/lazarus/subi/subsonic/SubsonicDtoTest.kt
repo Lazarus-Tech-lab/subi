@@ -5,7 +5,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -21,15 +24,12 @@ class SubsonicDtoTest {
     }
 
     /** Объект `subsonic-response` из тела ответа. */
-    private fun response(body: String): JsonObject =
-        (json.parseToJsonElement(body) as JsonObject)["subsonic-response"] as JsonObject
+    private fun response(body: String): JsonObject = (json.parseToJsonElement(body) as JsonObject)["subsonic-response"] as JsonObject
 
     /** Вложенный payload-объект (`randomSongs`, `playlists` и т.д.) из `subsonic-response`. */
-    private fun inner(body: String, key: String): JsonObject =
-        response(body)[key] as JsonObject
+    private fun inner(body: String, key: String): JsonObject = response(body)[key] as JsonObject
 
-    private inline fun <reified T> decode(obj: JsonObject): T =
-        json.decodeFromJsonElement<T>(obj)
+    private inline fun <reified T> decode(obj: JsonObject): T = json.decodeFromJsonElement<T>(obj)
 
     // ─── PingPayload ─────────────────────────────────────────────────────
 
@@ -504,23 +504,27 @@ class SubsonicDtoTest {
 
     @Test
     fun `items - array returns all elements`() {
-        val testObj = JsonObject(mapOf(
-            "arr" to JsonArray(
-                listOf(
-                    JsonObject(mapOf("a" to JsonPrimitive(1))),
-                    JsonObject(mapOf("a" to JsonPrimitive(2))),
-                )
-            )
-        ))
+        val testObj = JsonObject(
+            mapOf(
+                "arr" to JsonArray(
+                    listOf(
+                        JsonObject(mapOf("a" to JsonPrimitive(1))),
+                        JsonObject(mapOf("a" to JsonPrimitive(2))),
+                    ),
+                ),
+            ),
+        )
         val items = testObj.items("arr")
         assertEquals(2, items.size)
     }
 
     @Test
     fun `items - single object returns list with one element`() {
-        val testObj = JsonObject(mapOf(
-            "single" to JsonObject(mapOf("a" to JsonPrimitive(42)))
-        ))
+        val testObj = JsonObject(
+            mapOf(
+                "single" to JsonObject(mapOf("a" to JsonPrimitive(42))),
+            ),
+        )
         val items = testObj.items("single")
         assertEquals(1, items.size)
     }

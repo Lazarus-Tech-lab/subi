@@ -9,7 +9,6 @@ import ru.lazarus.subi.data.db.entity.ApiCacheEntity
 /** Синхронный доступ: вызывается из OkHttp-перехватчика, не с главного потока. */
 @Dao
 interface ApiCacheDao {
-
     @Query("SELECT body FROM api_cache WHERE key = :key")
     fun get(key: String): String?
 

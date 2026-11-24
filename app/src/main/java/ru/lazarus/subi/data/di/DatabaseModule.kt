@@ -22,35 +22,32 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
+    @Provides
+    @Singleton
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+    ): SubiDatabase = Room
+        .databaseBuilder(context, SubiDatabase::class.java, "subi.db")
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        // БД — локальный кэш скачанного. Если поверх свежей сборки ставится
+        // более старая схема (например 4 → 2), без этого приложение падает
+        // на старте с IllegalStateException «migration not found».
+        .fallbackToDestructiveMigrationOnDowngrade()
+        .build()
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): SubiDatabase =
-        Room.databaseBuilder(context, SubiDatabase::class.java, "subi.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-            // БД — локальный кэш скачанного. Если поверх свежей сборки ставится
-            // более старая схема (например 4 → 2), без этого приложение падает
-            // на старте с IllegalStateException «migration not found».
-            .fallbackToDestructiveMigrationOnDowngrade()
-            .build()
+    fun provideCachedTrackDao(database: SubiDatabase): CachedTrackDao = database.cachedTrackDao()
 
     @Provides
     @Singleton
-    fun provideCachedTrackDao(database: SubiDatabase): CachedTrackDao =
-        database.cachedTrackDao()
+    fun provideDownloadedCollectionDao(database: SubiDatabase): DownloadedCollectionDao = database.downloadedCollectionDao()
 
     @Provides
     @Singleton
-    fun provideDownloadedCollectionDao(database: SubiDatabase): DownloadedCollectionDao =
-        database.downloadedCollectionDao()
+    fun provideCachedAlbumDao(database: SubiDatabase): CachedAlbumDao = database.cachedAlbumDao()
 
     @Provides
     @Singleton
-    fun provideCachedAlbumDao(database: SubiDatabase): CachedAlbumDao =
-        database.cachedAlbumDao()
-
-    @Provides
-    @Singleton
-    fun provideCachedPlaylistDao(database: SubiDatabase): CachedPlaylistDao =
-        database.cachedPlaylistDao()
+    fun provideCachedPlaylistDao(database: SubiDatabase): CachedPlaylistDao = database.cachedPlaylistDao()
 }

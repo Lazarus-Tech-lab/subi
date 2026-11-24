@@ -10,6 +10,7 @@ object Routes {
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val ARTIST = "artist/{artistId}"
+
     /** Экран исполнителя, открытый через «Случайный исполнитель» (кнопка «Далее»). */
     const val ARTIST_RANDOM = "artist-random/{artistId}"
     const val ALBUM = "album/{albumId}"
@@ -17,8 +18,12 @@ object Routes {
     const val SECTION = "section/{sectionType}"
 
     fun artist(artistId: String) = "artist/$artistId"
+
     fun randomArtist(artistId: String) = "artist-random/$artistId"
+
     fun album(albumId: String) = "album/$albumId"
+
     fun playlist(playlistId: String) = "playlist/$playlistId"
+
     fun section(type: String) = "section/$type"
 }

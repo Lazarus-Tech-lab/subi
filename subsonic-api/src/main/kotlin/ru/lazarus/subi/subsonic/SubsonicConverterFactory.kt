@@ -1,6 +1,5 @@
 package ru.lazarus.subi.subsonic
 
-import java.lang.reflect.Type
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -10,6 +9,7 @@ import kotlinx.serialization.serializer
 import okhttp3.ResponseBody
 import retrofit2.Converter
 import retrofit2.Retrofit
+import java.lang.reflect.Type
 
 /**
  * Конвертер Retrofit для ответов Subsonic:
@@ -20,14 +20,12 @@ import retrofit2.Retrofit
 class SubsonicConverterFactory private constructor(
     private val json: Json,
 ) : Converter.Factory() {
-
     override fun responseBodyConverter(
         type: Type,
         annotations: Array<out Annotation>,
         retrofit: Retrofit,
     ): Converter<ResponseBody, *>? = object : Converter<ResponseBody, Any?> {
-        override fun convert(value: ResponseBody): Any? =
-            value.use { parseEnvelope(json, it.string(), type) }
+        override fun convert(value: ResponseBody): Any? = value.use { parseEnvelope(json, it.string(), type) }
     }
 
     companion object {
@@ -39,9 +37,14 @@ class SubsonicConverterFactory private constructor(
  * Разбор тела ответа: обёртка -> статус -> payload.
  */
 @Suppress("UNCHECKED_CAST")
-internal fun <T> parseEnvelope(json: Json, body: String, type: Type): T {
-    val response = subsonicResponseOf(json, body)
-        ?: throw SubsonicParseException("Нет обёртки subsonic-response в ответе сервера")
+internal fun <T> parseEnvelope(
+    json: Json,
+    body: String,
+    type: Type,
+): T {
+    val response =
+        subsonicResponseOf(json, body)
+            ?: throw SubsonicParseException("Нет обёртки subsonic-response в ответе сервера")
     if (response.isFailed()) {
         throw SubsonicException(response.errorCode(), response.errorMessage())
     }
@@ -58,22 +61,53 @@ internal fun <T> parseEnvelope(json: Json, body: String, type: Type): T {
 private fun resultsElement(response: JsonObject): JsonElement {
     // Методы Subsonic кладут результат в именованное поле обёртки.
     // Без разворота DTO получает пустой объект и все списки пустыми.
-    val keys = listOf(
-        "searchResult2", "searchResult3", "starred2", "starred",
-        "albumList", "albumList2", "randomSongs", "songsByGenre", "topSongs",
-        "playlists", "playlist", "album", "artist", "artists", "genres",
-        "song", "nowPlaying", "license", "musicFolders", "indexes", "directory",
-        "artistInfo", "artistInfo2", "albumInfo", "similarSongs", "similarSongs2",
-        "lyrics", "lyricsList",
-        "podcasts", "internetRadioStations", "users", "user", "bookmarks",
-    )
+    val keys =
+        listOf(
+            "searchResult2",
+            "searchResult3",
+            "starred2",
+            "starred",
+            "albumList",
+            "albumList2",
+            "randomSongs",
+            "songsByGenre",
+            "topSongs",
+            "playlists",
+            "playlist",
+            "album",
+            "artist",
+            "artists",
+            "genres",
+            "song",
+            "nowPlaying",
+            "license",
+            "musicFolders",
+            "indexes",
+            "directory",
+            "artistInfo",
+            "artistInfo2",
+            "albumInfo",
+            "similarSongs",
+            "similarSongs2",
+            "lyrics",
+            "lyricsList",
+            "podcasts",
+            "internetRadioStations",
+            "users",
+            "user",
+            "bookmarks",
+        )
     return keys.firstNotNullOfOrNull { response[it] } ?: response
 }
 
 /** Разобрать тело как SubsonicResponse (для проверки). */
-internal fun parseSubsonicResponse(json: Json, body: String): SubsonicResponse? = try {
-    val root = json.parseToJsonElement(body) as? JsonObject
-        ?: return null
+internal fun parseSubsonicResponse(
+    json: Json,
+    body: String,
+): SubsonicResponse? = try {
+    val root =
+        json.parseToJsonElement(body) as? JsonObject
+            ?: return null
     (root["subsonic-response"] as? JsonObject)?.let {
         json.decodeFromJsonElement(serializer(), it)
     }
@@ -82,7 +116,10 @@ internal fun parseSubsonicResponse(json: Json, body: String): SubsonicResponse? 
 }
 
 /** Проверить, является ли тело ошибкой Subsonic. */
-internal fun parseSubsonicError(json: Json, body: String?): SubsonicException? {
+internal fun parseSubsonicError(
+    json: Json,
+    body: String?,
+): SubsonicException? {
     if (body.isNullOrBlank()) return null
     return try {
         val response = subsonicResponseOf(json, body) ?: return null
@@ -94,7 +131,10 @@ internal fun parseSubsonicError(json: Json, body: String?): SubsonicException? {
 }
 
 /** Объект subsonic-response из тела ответа; null - не разобрано. */
-internal fun subsonicResponseOf(json: Json, body: String): JsonObject? {
+internal fun subsonicResponseOf(
+    json: Json,
+    body: String,
+): JsonObject? {
     val root = json.parseToJsonElement(body) as? JsonObject ?: return null
     return root["subsonic-response"] as? JsonObject
 }

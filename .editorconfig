@@ -1,0 +1,12 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+
+# Правила ktlint (function-naming для Compose и т.п.) настраиваются
+# явно через editorConfigOverride в build.gradle.kts модулей —
+# так настройка гарантированно попадает и в spotless, и в CI.
+[*.{kt,kts}]
+indent_size = 4
+indent_style = space

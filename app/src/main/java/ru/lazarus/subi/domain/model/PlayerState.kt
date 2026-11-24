@@ -40,11 +40,12 @@ data class PlayerState(
 
     /** Оставшееся время текущего трека («-мм:сс») или «--:--». */
     val remainingFormatted: String
-        get() = if (durationMs > 0 && positionMs in 0..durationMs) {
-            "-${formatDuration(((durationMs - positionMs) / 1000).toInt())}"
-        } else {
-            "--:--"
-        }
+        get() =
+            if (durationMs > 0 && positionMs in 0..durationMs) {
+                "-${formatDuration(((durationMs - positionMs) / 1000).toInt())}"
+            } else {
+                "--:--"
+            }
 }
 
 /** Режим повтора (дублирует `Player.REPEAT_MODE_*`, но не зависит от Media3). */

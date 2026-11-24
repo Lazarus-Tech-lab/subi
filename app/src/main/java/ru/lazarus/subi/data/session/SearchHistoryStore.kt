@@ -12,7 +12,9 @@ import javax.inject.Singleton
  * Хранит до [MAX_HISTORY_SIZE] записей в порядке убывания (новые — в начале).
  */
 @Singleton
-class SearchHistoryStore @Inject constructor(
+class SearchHistoryStore
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
 ) {
     companion object {

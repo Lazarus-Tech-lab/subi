@@ -11,12 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.media3.session.MediaController.Listener as ControllerListener
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,8 +34,13 @@ import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED_TRACK_ID
-import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_STOPPED
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_STARRED
+import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_STOPPED
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import androidx.media3.session.MediaController.Listener as ControllerListener
 
 /** Период обновления позиции в UI (мс). */
 private const val TICK_INTERVAL_MS = 500L
@@ -63,16 +63,18 @@ private const val ARTWORK_SIZE = 600
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Singleton
-class PlayerController @Inject constructor(
+class PlayerController
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val musicCache: MusicCacheRepository,
     private val coverArtResolver: CoverArtResolver,
 ) {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(PlayerState())
+
     /** Глобальное состояние плеера (docs/ARCHITECTURE.md §4.2). */
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
@@ -110,23 +112,26 @@ class PlayerController @Inject constructor(
             controller?.let { return@withLock it }
 
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            val future = MediaController.Builder(context, token)
-                .setListener(controllerListener)
-                .buildAsync()
-            val connected = suspendCancellableCoroutine<MediaController> { cont ->
-                future.addListener(
-                    {
-                        try {
-                            if (cont.isActive) cont.resume(future.get())
-                        } catch (e: Exception) {
-                            if (cont.isActive) cont.resumeWithException(e)
-                        }
-                    },
-                    ContextCompat.getMainExecutor(context),
-                )
-                // Отмена до завершения — не оставляем сервис повисшим
-                cont.invokeOnCancellation { MediaController.releaseFuture(future) }
-            }
+            val future =
+                MediaController
+                    .Builder(context, token)
+                    .setListener(controllerListener)
+                    .buildAsync()
+            val connected =
+                suspendCancellableCoroutine<MediaController> { cont ->
+                    future.addListener(
+                        {
+                            try {
+                                if (cont.isActive) cont.resume(future.get())
+                            } catch (e: Exception) {
+                                if (cont.isActive) cont.resumeWithException(e)
+                            }
+                        },
+                        ContextCompat.getMainExecutor(context),
+                    )
+                    // Отмена до завершения — не оставляем сервис повисшим
+                    cont.invokeOnCancellation { MediaController.releaseFuture(future) }
+                }
             connected.addListener(playerListener)
             controller = connected
             _state.update { it.copy(connected = true) }
@@ -144,7 +149,10 @@ class PlayerController @Inject constructor(
      * @param newTracks очередь в порядке воспроизведения
      * @param startIndex индекс трека, с которого начать
      */
-    fun play(newTracks: List<PlaybackTrack>, startIndex: Int = 0) {
+    fun play(
+        newTracks: List<PlaybackTrack>,
+        startIndex: Int = 0,
+    ) {
         if (newTracks.isEmpty()) return
         scope.launch {
             val player = obtainController()
@@ -208,11 +216,12 @@ class PlayerController @Inject constructor(
 
     /** Циклическое переключение повтора: выкл → весь список → один трек. */
     fun cycleRepeat() = withController { player ->
-        player.repeatMode = when (player.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
+        player.repeatMode =
+            when (player.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
     }
 
     /** Убрать трек из очереди (свайп в экране очереди). */
@@ -228,7 +237,10 @@ class PlayerController @Inject constructor(
      * Вернуть удалённый трек на прежнюю позицию (отмена в snackbar,
      * docs/UX.md §1.4).
      */
-    fun insertAt(index: Int, track: PlaybackTrack) = withControllerSuspend { player ->
+    fun insertAt(
+        index: Int,
+        track: PlaybackTrack,
+    ) = withControllerSuspend { player ->
         val position = index.coerceIn(0, player.mediaItemCount)
         player.addMediaItem(position, toMediaItem(track))
         tracks = tracks.toMutableList().apply { add(position.coerceIn(0, size), track) }
@@ -278,8 +290,7 @@ class PlayerController @Inject constructor(
      *
      * @return `null`, если обложки или сессии нет.
      */
-    fun artworkUrl(coverArtId: String?): String? =
-        coverArtResolver.model(coverArtId, ARTWORK_SIZE)
+    fun artworkUrl(coverArtId: String?): String? = coverArtResolver.model(coverArtId, ARTWORK_SIZE)
 
     // ─── Внутреннее ─────────────────────────────────────────────────────────
 
@@ -300,35 +311,38 @@ class PlayerController @Inject constructor(
     private suspend fun toMediaItem(track: PlaybackTrack): MediaItem {
         // Обложка текущего трека должна быть доступна и без сети
         coverArtResolver.ensure(track.coverArt, ARTWORK_SIZE)
-        return MediaItem.Builder()
-        .setMediaId(track.id)
-        // Скачанный трек играем с диска — работает без сети (docs/PLAN.md, фаза 6)
-        .setUri(musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id))
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artist)
-                .setAlbumTitle(track.album)
-                // Для скачанного трека обложка лежит на диске — она нужна
-                // в уведомлении и на экране блокировки без сети
-                .setArtworkUri(
-                    coverArtResolver.model(track.coverArt, ARTWORK_SIZE)
-                        ?.let(android.net.Uri::parse),
-                )
-                // Состояние звезды доступно сервису — для сердца в нотификации
-                .setExtras(Bundle().apply { putBoolean(EXTRA_STARRED, track.starred) })
-                .build(),
-        )
-        .build()
+        return MediaItem
+            .Builder()
+            .setMediaId(track.id)
+            // Скачанный трек играем с диска — работает без сети (docs/PLAN.md, фаза 6)
+            .setUri(musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id))
+            .setMediaMetadata(
+                MediaMetadata
+                    .Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    // Для скачанного трека обложка лежит на диске — она нужна
+                    // в уведомлении и на экране блокировки без сети
+                    .setArtworkUri(
+                        coverArtResolver
+                            .model(track.coverArt, ARTWORK_SIZE)
+                            ?.let(android.net.Uri::parse),
+                    )
+                    // Состояние звезды доступно сервису — для сердца в нотификации
+                    .setExtras(Bundle().apply { putBoolean(EXTRA_STARRED, track.starred) })
+                    .build(),
+            ).build()
     }
 
     /** Скопировать состояние контроллера в [PlayerState]. */
     private fun syncFrom(player: Player) {
         val index = player.currentMediaItemIndex
-        val duration = player.duration
-            .takeIf { it != C.TIME_UNSET && it > 0 }
-            ?: tracks.getOrNull(index)?.durationSec?.times(1000L)
-            ?: -1L
+        val duration =
+            player.duration
+                .takeIf { it != C.TIME_UNSET && it > 0 }
+                ?: tracks.getOrNull(index)?.durationSec?.times(1000L)
+                ?: -1L
 
         _state.update {
             it.copy(
@@ -338,58 +352,74 @@ class PlayerController @Inject constructor(
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 durationMs = duration,
                 shuffle = player.shuffleModeEnabled,
-                repeatMode = when (player.repeatMode) {
+                repeatMode =
+                when (player.repeatMode) {
                     Player.REPEAT_MODE_ALL -> RepeatMode.ALL
                     Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                     else -> RepeatMode.OFF
                 },
                 connected = true,
-                currentArtwork = player.currentMediaItem?.mediaMetadata?.artworkUri?.toString(),
+                currentArtwork =
+                player.currentMediaItem
+                    ?.mediaMetadata
+                    ?.artworkUri
+                    ?.toString(),
             )
         }
     }
 
-    private val playerListener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) {
-            syncFrom(player)
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // Сменился трек: новый «сейчас играет» + сброс отметки scrobble
-            scrobbledForId = null
-            val id = mediaItem?.mediaId ?: return
-            if (controller?.playWhenReady == true) {
-                scrobble(id, submission = false)
+    private val playerListener =
+        object : Player.Listener {
+            override fun onEvents(
+                player: Player,
+                events: Player.Events,
+            ) {
+                syncFrom(player)
             }
-        }
-    }
 
-    private val controllerListener = object : ControllerListener {
-        override fun onDisconnected(controller: MediaController) {
-            if (this@PlayerController.controller === controller) {
-                this@PlayerController.controller = null
-                tickerJob?.cancel()
-                tickerJob = null
-                _state.update { it.copy(connected = false) }
-            }
-        }
-
-        /** Состояние из нотификации (лайк/стоп) синхронизируем обратно в UI. */
-        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
-            super.onExtrasChanged(controller, extras)
-            if (extras.getBoolean(EXTRA_STOPPED, false)) {
-                tracks = emptyList()
+            override fun onMediaItemTransition(
+                mediaItem: MediaItem?,
+                reason: Int,
+            ) {
+                // Сменился трек: новый «сейчас играет» + сброс отметки scrobble
                 scrobbledForId = null
-                _state.update { it.copy(items = tracks, currentIndex = -1) }
-                return
+                val id = mediaItem?.mediaId ?: return
+                if (controller?.playWhenReady == true) {
+                    scrobble(id, submission = false)
+                }
             }
-            val id = extras.getString(EXTRA_LIKED_TRACK_ID) ?: return
-            val liked = extras.getBoolean(EXTRA_LIKED, false)
-            if (tracks.none { it.id == id && it.starred != liked }) return
-            tracks = tracks.map { if (it.id == id) it.copy(starred = liked) else it }
-            _state.update { it.copy(items = tracks) }
         }
-    }
+
+    private val controllerListener =
+        object : ControllerListener {
+            override fun onDisconnected(controller: MediaController) {
+                if (this@PlayerController.controller === controller) {
+                    this@PlayerController.controller = null
+                    tickerJob?.cancel()
+                    tickerJob = null
+                    _state.update { it.copy(connected = false) }
+                }
+            }
+
+            /** Состояние из нотификации (лайк/стоп) синхронизируем обратно в UI. */
+            override fun onExtrasChanged(
+                controller: MediaController,
+                extras: Bundle,
+            ) {
+                super.onExtrasChanged(controller, extras)
+                if (extras.getBoolean(EXTRA_STOPPED, false)) {
+                    tracks = emptyList()
+                    scrobbledForId = null
+                    _state.update { it.copy(items = tracks, currentIndex = -1) }
+                    return
+                }
+                val id = extras.getString(EXTRA_LIKED_TRACK_ID) ?: return
+                val liked = extras.getBoolean(EXTRA_LIKED, false)
+                if (tracks.none { it.id == id && it.starred != liked }) return
+                tracks = tracks.map { if (it.id == id) it.copy(starred = liked) else it }
+                _state.update { it.copy(items = tracks) }
+            }
+        }
 
     /**
      * Тикер позиции: обновляет прогресс для UI и шлёт scrobble
@@ -397,28 +427,30 @@ class PlayerController @Inject constructor(
      */
     private fun startTicker() {
         if (tickerJob?.isActive == true) return
-        tickerJob = scope.launch {
-            while (isActive) {
-                val player = controller ?: break
-                if (player.isPlaying) {
-                    val position = player.currentPosition
-                    val duration = player.duration
-                        .takeIf { it != C.TIME_UNSET && it > 0 }
-                        ?: tracks.getOrNull(player.currentMediaItemIndex)?.durationSec?.times(1000L)
-                        ?: -1L
-                    _state.update { it.copy(positionMs = position.coerceAtLeast(0), durationMs = duration) }
+        tickerJob =
+            scope.launch {
+                while (isActive) {
+                    val player = controller ?: break
+                    if (player.isPlaying) {
+                        val position = player.currentPosition
+                        val duration =
+                            player.duration
+                                .takeIf { it != C.TIME_UNSET && it > 0 }
+                                ?: tracks.getOrNull(player.currentMediaItemIndex)?.durationSec?.times(1000L)
+                                ?: -1L
+                        _state.update { it.copy(positionMs = position.coerceAtLeast(0), durationMs = duration) }
 
-                    val id = player.currentMediaItem?.mediaId
-                    if (id != null && scrobbledForId != id &&
-                        duration > 0 && position * 2 >= duration
-                    ) {
-                        scrobbledForId = id
-                        scrobble(id, submission = true)
+                        val id = player.currentMediaItem?.mediaId
+                        if (id != null && scrobbledForId != id &&
+                            duration > 0 && position * 2 >= duration
+                        ) {
+                            scrobbledForId = id
+                            scrobble(id, submission = true)
+                        }
                     }
+                    delay(TICK_INTERVAL_MS)
                 }
-                delay(TICK_INTERVAL_MS)
             }
-        }
     }
 
     /**
@@ -427,7 +459,10 @@ class PlayerController @Inject constructor(
      * @param submission `false` — «сейчас играет», `true` — подтверждение
      *   прослушивания (половина трека).
      */
-    private fun scrobble(id: String, submission: Boolean) {
+    private fun scrobble(
+        id: String,
+        submission: Boolean,
+    ) {
         scope.launch(Dispatchers.IO) {
             val client = clientFactory.get() ?: return@launch
             try {

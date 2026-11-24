@@ -15,7 +15,6 @@ package ru.lazarus.subi.core.util
  * если формат неприемлем.
  */
 object ServerUrl {
-
     fun normalize(raw: String): String? {
         var url = raw.trim()
         if (url.isEmpty()) return null

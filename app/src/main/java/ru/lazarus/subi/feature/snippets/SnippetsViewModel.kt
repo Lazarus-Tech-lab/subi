@@ -29,10 +29,13 @@ import kotlin.random.Random
 /** Длина одного сниппета (мс). */
 const val SNIPPET_LENGTH_MS = 30_000L
 private const val SNIPPET_LENGTH_SEC = SNIPPET_LENGTH_MS / 1000
+
 /** Сколько случайных треков запрашиваем за раз. */
 private const val SNIPPET_COUNT = 30
+
 /** За сколько треков до конца начинать догрузку — лента бесконечная. */
 private const val PREFETCH_DISTANCE = 8
+
 /** Период обновления прогресса (мс). */
 private const val TICK_MS = 200L
 
@@ -73,19 +76,21 @@ data class SnippetsUiState(
  * он ставится на паузу и остаётся на паузе после закрытия (docs/UX.md §1.5).
  */
 @HiltViewModel
-class SnippetsViewModel @Inject constructor(
+class SnippetsViewModel
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
     private val playerController: PlayerController,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(SnippetsUiState())
     val state: StateFlow<SnippetsUiState> = _state.asStateFlow()
 
     private var player: ExoPlayer? = null
     private var playJob: Job? = null
+
     /** Ошибка догрузки — чтобы тикер не спамил запросами каждые 200 мс. */
     private var loadMoreFailed = false
 
@@ -93,13 +98,16 @@ class SnippetsViewModel @Inject constructor(
         // Основной плеер ставится на паузу и не возобновляется после ленты
         playerController.pause()
 
-        player = ExoPlayer.Builder(context).build().also { exo ->
-            exo.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    _state.update { it.copy(isPlaying = isPlaying) }
-                }
-            })
-        }
+        player =
+            ExoPlayer.Builder(context).build().also { exo ->
+                exo.addListener(
+                    object : Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            _state.update { it.copy(isPlaying = isPlaying) }
+                        }
+                    },
+                )
+            }
         load()
         startTicker()
     }
@@ -141,7 +149,10 @@ class SnippetsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                val existing = _state.value.items.map { it.id }.toSet()
+                val existing =
+                    _state.value.items
+                        .map { it.id }
+                        .toSet()
                 val batch = client.getRandomSongs(size = SNIPPET_COUNT).song.map { it.toSnippet() }
                 batch.filter { it.id !in existing }.ifEmpty { batch }
             }.onSuccess { more ->
@@ -158,17 +169,18 @@ class SnippetsViewModel @Inject constructor(
 
     private fun playPage(index: Int) {
         playJob?.cancel()
-        playJob = viewModelScope.launch {
-            val track = _state.value.items.getOrNull(index) ?: return@launch
-            val uri = musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id) ?: return@launch
-            val exo = player ?: return@launch
-            exo.stop()
-            exo.setMediaItem(MediaItem.Builder().setUri(uri).build())
-            exo.prepare()
-            exo.seekTo(track.startMs)
-            exo.playWhenReady = true
-            _state.update { it.copy(page = index, elapsedMs = 0L) }
-        }
+        playJob =
+            viewModelScope.launch {
+                val track = _state.value.items.getOrNull(index) ?: return@launch
+                val uri = musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id) ?: return@launch
+                val exo = player ?: return@launch
+                exo.stop()
+                exo.setMediaItem(MediaItem.Builder().setUri(uri).build())
+                exo.prepare()
+                exo.seekTo(track.startMs)
+                exo.playWhenReady = true
+                _state.update { it.copy(page = index, elapsedMs = 0L) }
+            }
     }
 
     /** Пользователь листнул страницу — переключаем отрывок и подгружаем вперёд. */
@@ -211,17 +223,24 @@ class SnippetsViewModel @Inject constructor(
         setLiked(track, liked = !track.liked)
     }
 
-    private fun setLiked(track: SnippetTrack, liked: Boolean) {
+    private fun setLiked(
+        track: SnippetTrack,
+        liked: Boolean,
+    ) {
         if (track.liked == liked) return
         viewModelScope.launch(Dispatchers.IO) {
             val client = clientFactory.get() ?: return@launch
             runCatching {
-                if (liked) client.star(ids = listOf(track.id))
-                else client.unstar(ids = listOf(track.id))
+                if (liked) {
+                    client.star(ids = listOf(track.id))
+                } else {
+                    client.unstar(ids = listOf(track.id))
+                }
                 musicCache.setTrackStarred(track.id, liked)
                 _state.update { state ->
                     state.copy(
-                        items = state.items.map {
+                        items =
+                        state.items.map {
                             if (it.id == track.id) it.copy(liked = liked) else it
                         },
                     )
@@ -244,7 +263,9 @@ class SnippetsViewModel @Inject constructor(
                 if (exo != null && track != null && state.items.isNotEmpty()) {
                     when {
                         // Короткий трек закончился раньше 30 секунд — листаем дальше
-                        exo.playbackState == Player.STATE_ENDED -> next()
+                        exo.playbackState == Player.STATE_ENDED -> {
+                            next()
+                        }
 
                         exo.isPlaying -> {
                             val elapsed = (exo.currentPosition - track.startMs).coerceAtLeast(0)

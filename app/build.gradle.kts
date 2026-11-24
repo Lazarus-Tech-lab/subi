@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.spotless)
 }
 
 android {
@@ -96,4 +98,33 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+}
+
+// Статический анализ: дефолтные правила + config/detekt/detekt.yml
+// (адаптация под Jetpack Compose). Задача `detekt` (light-режим)
+// подключена к `check`.
+detekt {
+    buildUponDefaultConfig.set(true)
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    // Существующий долг проекта — в baseline; новые находки падают сборкой
+    baseline.set(rootProject.file("config/detekt/baseline-app.xml"))
+    parallel.set(true)
+}
+
+// Форматирование: ktlint (официальный Kotlin-стиль).
+// `spotlessApply` — автоправка, `spotlessCheck` — проверка (в CI).
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint().editorConfigOverride(
+            mapOf(
+                // Compose API Guidelines: @Composable-функции — PascalCase
+                "ktlint_standard_function-naming" to "disabled",
+                // Длину строк контролирует detekt (с baseline), ktlint'у
+                // нечего ей делать — правило не чинит длинные строки,
+                // но блокирует spotlessApply
+                "ktlint_standard_max-line-length" to "disabled",
+            ),
+        )
+    }
 }

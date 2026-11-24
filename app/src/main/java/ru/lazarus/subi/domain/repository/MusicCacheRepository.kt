@@ -13,7 +13,6 @@ import ru.lazarus.subi.subsonic.PlaylistWithSongs
  * плеер берёт локальный URI, если он есть, иначе stream-URL сервера.
  */
 interface MusicCacheRepository {
-
     /** Список скачанных треков (наблюдаемый). */
     fun cachedTracks(): Flow<List<PlaybackTrack>>
 
@@ -34,6 +33,7 @@ interface MusicCacheRepository {
 
     /** Загруженные альбомы и плейлисты. */
     fun downloadedAlbums(): Flow<List<DownloadedCollection>>
+
     fun downloadedPlaylists(): Flow<List<DownloadedCollection>>
 
     /** Отметить коллекцию как загруженную. */
@@ -61,7 +61,10 @@ interface MusicCacheRepository {
     suspend fun updateStarredIds(ids: Set<String>)
 
     /** Лайк/анлайк одного трека (из плеера или уведомления). */
-    suspend fun setTrackStarred(id: String, starred: Boolean)
+    suspend fun setTrackStarred(
+        id: String,
+        starred: Boolean,
+    )
 
     /** Удалить весь офлайн-кэш: аудиофайлы и все записи в БД. */
     suspend fun clearAll()

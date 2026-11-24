@@ -1,11 +1,11 @@
 package ru.lazarus.subi.data.subsonic
 
-import javax.inject.Inject
-import javax.inject.Singleton
 import okhttp3.OkHttpClient
 import ru.lazarus.subi.data.session.SessionStore
 import ru.lazarus.subi.data.session.StoredSession
 import ru.lazarus.subi.subsonic.SubsonicClient
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Единая точка создания [SubsonicClient] (самописный Retrofit-клиент,
@@ -22,12 +22,13 @@ import ru.lazarus.subi.subsonic.SubsonicClient
  * - поток воспроизведения — Media3 ([streamUrl]).
  */
 @Singleton
-class SubsonicClientFactory @Inject constructor(
+class SubsonicClientFactory
+@Inject
+constructor(
     private val sessionStore: SessionStore,
     /** Из NetworkModule: в debug-сборке логирует запросы (диагностика сети). */
     private val okHttpClient: OkHttpClient,
 ) {
-
     private data class Key(
         val serverUrl: String,
         val username: String,
@@ -50,13 +51,14 @@ class SubsonicClientFactory @Inject constructor(
         val cached = cachedClient
         if (cached != null && cachedKey == key) return cached
 
-        cachedClient = SubsonicClient(
-            baseUrl = session.serverUrl,
-            user = session.username,
-            password = session.password,
-            clientName = CLIENT_NAME,
-            httpClient = okHttpClient,
-        )
+        cachedClient =
+            SubsonicClient(
+                baseUrl = session.serverUrl,
+                user = session.username,
+                password = session.password,
+                clientName = CLIENT_NAME,
+                httpClient = okHttpClient,
+            )
         cachedKey = key
         cachedClient!!
     }
@@ -93,8 +95,10 @@ class SubsonicClientFactory @Inject constructor(
      *
      * @return `null`, если сессии нет.
      */
-    suspend fun coverArtBytes(coverArtId: String, size: Int? = null): ByteArray? =
-        get()?.getCoverArt(coverArtId, size)?.bytes()
+    suspend fun coverArtBytes(
+        coverArtId: String,
+        size: Int? = null,
+    ): ByteArray? = get()?.getCoverArt(coverArtId, size)?.bytes()
 
     /**
      * URL потока `stream` с авторизацией — для Media3.

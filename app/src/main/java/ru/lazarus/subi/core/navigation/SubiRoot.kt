@@ -55,8 +55,8 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.permission.RequestAppPermissions
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
@@ -67,9 +67,9 @@ import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.home.HomeViewModel
 import ru.lazarus.subi.feature.home.SectionListScreen
 import ru.lazarus.subi.feature.library.LibraryScreen
-import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
+import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.profile.ProfileScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 import ru.lazarus.subi.feature.settings.SettingsScreen
@@ -206,43 +206,43 @@ fun SubiRoot() {
                         )
                     }
                     NavigationBar {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
+                        tabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    // Без saveState/restoreState: иначе popUpTo(startDest)
+                                    // сохраняет стек детального экрана, а restoreState тут же
+                                    // возвращает его поверх таба — переход «не работает».
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id)
+                                        launchSingleTop = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                            )
+                        }
+                        // 4-й пункт — профиль: сессия, пароль, пользователи, настройки
                         NavigationBarItem(
-                            selected = selected,
+                            selected = currentRoute == Routes.PROFILE,
                             onClick = {
-                                // Без saveState/restoreState: иначе popUpTo(startDest)
-                                // сохраняет стек детального экрана, а restoreState тут же
-                                // возвращает его поверх таба — переход «не работает».
-                                navController.navigate(tab.route) {
+                                navController.navigate(Routes.PROFILE) {
                                     popUpTo(navController.graph.findStartDestination().id)
                                     launchSingleTop = true
                                 }
                             },
                             icon = {
                                 Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = stringResource(tab.labelRes),
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = stringResource(R.string.tab_profile),
                                 )
                             },
                         )
-                    }
-                    // 4-й пункт — профиль: сессия, пароль, пользователи, настройки
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.PROFILE,
-                        onClick = {
-                            navController.navigate(Routes.PROFILE) {
-                                popUpTo(navController.graph.findStartDestination().id)
-                                launchSingleTop = true
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = stringResource(R.string.tab_profile),
-                            )
-                        },
-                    )
                     }
                 }
             },
@@ -464,22 +464,31 @@ fun SubiRoot() {
                 headlineContent = {
                     Text(
                         stringResource(
-                            if (isCached) R.string.player_remove_download
-                            else R.string.player_download,
+                            if (isCached) {
+                                R.string.player_remove_download
+                            } else {
+                                R.string.player_download
+                            },
                         ),
                     )
                 },
                 supportingContent = {
                     Text(
                         stringResource(
-                            if (isCached) R.string.player_download_remove_hint
-                            else R.string.player_download_hint,
+                            if (isCached) {
+                                R.string.player_download_remove_hint
+                            } else {
+                                R.string.player_download_hint
+                            },
                         ),
                     )
                 },
                 modifier = Modifier.clickable {
-                    if (isCached) playerViewModel.removeDownloadCurrent()
-                    else playerViewModel.downloadCurrent()
+                    if (isCached) {
+                        playerViewModel.removeDownloadCurrent()
+                    } else {
+                        playerViewModel.downloadCurrent()
+                    }
                     playerMenuVisible = false
                 },
             )

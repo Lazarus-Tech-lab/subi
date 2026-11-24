@@ -27,8 +27,8 @@ package ru.lazarus.subi.ui.player
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,8 +37,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -280,8 +280,11 @@ fun PlayerScreen(
                     Icon(
                         imageVector = if (state.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "В избранное",
-                        tint = if (state.isLiked) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (state.isLiked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -307,8 +310,11 @@ fun PlayerScreen(
                     Icon(
                         Icons.Rounded.Shuffle,
                         contentDescription = "Перемешать",
-                        tint = if (state.shuffleEnabled) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (state.shuffleEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
                 IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
@@ -344,8 +350,11 @@ fun PlayerScreen(
                     Icon(
                         Icons.Rounded.Repeat,
                         contentDescription = "Повтор",
-                        tint = if (state.repeatEnabled) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (state.repeatEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -448,8 +457,11 @@ private fun LyricsSheet(
                     Text(
                         text = line.value,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp),
@@ -673,7 +685,9 @@ private fun MiniPlayerPreview() {
                 durationMs = 215_000,
                 isPlaying = true,
             ),
-            onClick = {}, onPlayPause = {}, onNext = {},
+            onClick = {},
+            onPlayPause = {},
+            onNext = {},
         )
     }
 }

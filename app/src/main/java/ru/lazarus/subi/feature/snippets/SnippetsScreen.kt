@@ -249,7 +249,7 @@ private fun SnippetPage(
                     onTap = { onTogglePlayPause() },
                     onDoubleTap = { onDoubleTap() },
                 )
-            }
+            },
     ) {
         // Сама обложка трека по центру — как была
         Box(

@@ -208,14 +208,23 @@ fun LoginScreen(
 @Composable
 private fun loginErrorMessage(error: LoginError): String = when (error.kind) {
     ApiErrorKind.InvalidUrl -> stringResource(R.string.error_invalid_url)
+
     ApiErrorKind.Network -> stringResource(R.string.error_network)
+
     ApiErrorKind.WrongCredentials -> stringResource(R.string.error_wrong_credentials)
+
     ApiErrorKind.TokenUnsupported -> stringResource(R.string.error_token_unsupported)
+
     ApiErrorKind.IncompatibleVersion -> stringResource(R.string.error_incompatible_version)
+
     ApiErrorKind.MissingParameter -> stringResource(R.string.error_missing_parameter)
+
     ApiErrorKind.Forbidden -> stringResource(R.string.error_forbidden)
+
     ApiErrorKind.TrialExpired -> stringResource(R.string.error_trial_expired)
+
     ApiErrorKind.NotFound -> stringResource(R.string.error_not_found)
+
     ApiErrorKind.Generic -> error.serverMessage?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.error_generic)
 }

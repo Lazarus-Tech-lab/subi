@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ReturnCount:ApiCacheInterceptor.kt:ApiCacheInterceptor$override fun intercept: Response</ID>
+    <ID>ReturnCount:SubsonicConverterFactory.kt:internal fun parseSubsonicError: SubsonicException?</ID>
+    <ID>SwallowedException:SubsonicConverterFactory.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SubsonicConverterFactory.kt:e: Exception</ID>
+    <ID>TooManyFunctions:SubsonicApi.kt:SubsonicApi</ID>
+    <ID>TooManyFunctions:SubsonicClient.kt:SubsonicClient</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,64 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:PlayerController.kt:PlayerController$id != null &amp;&amp; scrobbledForId != id &amp;&amp; duration &gt; 0 &amp;&amp; position * 2 &gt;= duration</ID>
+    <ID>CyclomaticComplexMethod:ArtistScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ArtistScreen</ID>
+    <ID>CyclomaticComplexMethod:FavoriteCacheService.kt:FavoriteCacheService$private fun drain</ID>
+    <ID>CyclomaticComplexMethod:FavoritesScreen.kt:@Composable private fun FavoritesContent</ID>
+    <ID>CyclomaticComplexMethod:HomeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun HomeScreen</ID>
+    <ID>CyclomaticComplexMethod:HomeViewModel.kt:HomeViewModel$fun refresh</ID>
+    <ID>CyclomaticComplexMethod:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$private suspend fun downloadBlocking</ID>
+    <ID>CyclomaticComplexMethod:PlayerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PlayerScreen</ID>
+    <ID>CyclomaticComplexMethod:ProfileScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ProfileScreen</ID>
+    <ID>CyclomaticComplexMethod:SubiRoot.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SubiRoot</ID>
+    <ID>FunctionOnlyReturningConstant:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$private fun extensionFor: String</ID>
+    <ID>LongMethod:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$private suspend fun downloadBlocking</ID>
+    <ID>LongMethod:SearchViewModel.kt:SearchViewModel$fun search</ID>
+    <ID>LoopWithTooManyJumpStatements:FavoriteCacheService.kt:FavoriteCacheService$while</ID>
+    <ID>MatchingDeclarationName:CatalogDetailScreen.kt:DetailTrack</ID>
+    <ID>MatchingDeclarationName:PlaylistActionsSheet.kt:PlaylistActionTarget</ID>
+    <ID>MaxLineLength:FavoriteCacheService.kt:FavoriteCacheService.Companion$fun</ID>
+    <ID>MaxLineLength:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$override fun downloadedAlbums: Flow&lt;List&lt;DownloadedCollection&gt;&gt;</ID>
+    <ID>MaxLineLength:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$override fun downloadedPlaylists: Flow&lt;List&lt;DownloadedCollection&gt;&gt;</ID>
+    <ID>MaxLineLength:SearchViewModel.kt:SearchViewModel$"artists=${response.artist.size}, albums=${response.album.size}, songs=${response.song.size}, hasResults=$hasResults"</ID>
+    <ID>ReturnCount:AuthRepositoryImpl.kt:AuthRepositoryImpl$override suspend fun login: LoginResult</ID>
+    <ID>ReturnCount:AuthRepositoryImpl.kt:AuthRepositoryImpl$private fun parseSubsonicError: SubsonicException?</ID>
+    <ID>ReturnCount:FavoriteCacheService.kt:FavoriteCacheService$private suspend fun cacheCollection: WorkResult</ID>
+    <ID>ReturnCount:FavoriteCacheService.kt:FavoriteCacheService$private suspend fun cacheFavoriteAlbums: WorkResult</ID>
+    <ID>ReturnCount:FavoriteCacheService.kt:FavoriteCacheService$private suspend fun cacheFavorites: WorkResult</ID>
+    <ID>ReturnCount:FavoritesViewModel.kt:FavoritesViewModel$suspend fun createPlaylist: String?</ID>
+    <ID>ReturnCount:HomeViewModel.kt:HomeViewModel$suspend fun add</ID>
+    <ID>ReturnCount:PlayerController.kt:PlayerController.&lt;no name provided&gt;$override fun onExtrasChanged</ID>
+    <ID>ReturnCount:SearchHistoryStore.kt:SearchHistoryStore$fun getHistory: List&lt;String&gt;</ID>
+    <ID>ReturnCount:ServerUrl.kt:ServerUrl$fun normalize: String?</ID>
+    <ID>ReturnCount:SessionStore.kt:SessionStore$fun get: StoredSession?</ID>
+    <ID>ReturnCount:SessionStore.kt:SessionStore$private fun readFromPrefs: StoredSession?</ID>
+    <ID>SwallowedException:AuthRepositoryImpl.kt:AuthRepositoryImpl$e: Exception</ID>
+    <ID>SwallowedException:AuthRepositoryImpl.kt:AuthRepositoryImpl$e: IOException</ID>
+    <ID>SwallowedException:ServerStatusViewModel.kt:ServerStatusViewModel$e: Exception</ID>
+    <ID>SwallowedException:SessionStore.kt:SessionStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AlbumViewModel.kt:AlbumViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ArtistViewModel.kt:ArtistViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AuthRepositoryImpl.kt:AuthRepositoryImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FavoritesViewModel.kt:FavoritesViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HomeViewModel.kt:HomeViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PlayerController.kt:PlayerController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlaylistViewModel.kt:PlaylistViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SearchViewModel.kt:SearchViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ServerStatusViewModel.kt:ServerStatusViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionStore.kt:SessionStore$e: Exception</ID>
+    <ID>TooManyFunctions:FavoriteCacheService.kt:FavoriteCacheService : Service</ID>
+    <ID>TooManyFunctions:FavoritesViewModel.kt:FavoritesViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:HomeViewModel.kt:HomeViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:MusicCacheRepository.kt:MusicCacheRepository</ID>
+    <ID>TooManyFunctions:MusicCacheRepositoryImpl.kt:MusicCacheRepositoryImpl : MusicCacheRepository</ID>
+    <ID>TooManyFunctions:PlaybackService.kt:PlaybackService : MediaSessionService</ID>
+    <ID>TooManyFunctions:PlayerController.kt:PlayerController</ID>
+    <ID>TooManyFunctions:PlayerViewModel.kt:PlayerViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:PlaylistViewModel.kt:PlaylistViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:SnippetsViewModel.kt:SnippetsViewModel : ViewModel</ID>
+    <ID>UnusedParameter:ArtistScreen.kt:artistId: String</ID>
+  </CurrentIssues>
+</SmellBaseline>

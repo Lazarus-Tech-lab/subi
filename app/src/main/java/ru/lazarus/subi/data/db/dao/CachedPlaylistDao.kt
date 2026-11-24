@@ -9,7 +9,6 @@ import ru.lazarus.subi.data.db.entity.CachedPlaylistEntity
 /** Доступ к кэшу полных данных плейлистов. */
 @Dao
 interface CachedPlaylistDao {
-
     @Query("SELECT * FROM cached_playlists WHERE id = :id")
     suspend fun get(id: String): CachedPlaylistEntity?
 

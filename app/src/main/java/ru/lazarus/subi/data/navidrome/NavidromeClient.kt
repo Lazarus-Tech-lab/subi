@@ -1,8 +1,6 @@
 package ru.lazarus.subi.data.navidrome
 
 import android.util.Log
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -11,11 +9,13 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import ru.lazarus.subi.data.session.SessionStore
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Сессия Navidrome — клиент, который подключён к серверу (`/api/player`).
@@ -52,14 +52,19 @@ data class NavidromeUser(
  * по сохранённым логину/паролю serves и как проверка «это Navidrome».
  */
 @Singleton
-class NavidromeClient @Inject constructor(
+class NavidromeClient
+@Inject
+constructor(
     private val okHttpClient: OkHttpClient,
     private val sessionStore: SessionStore,
     private val json: Json,
 ) {
     @Volatile private var token: String? = null
+
     @Volatile private var tokenOwner: String? = null
+
     @Volatile private var userId: String? = null
+
     @Volatile private var admin: Boolean = false
 
     val isAdmin: Boolean get() = admin
@@ -68,11 +73,12 @@ class NavidromeClient @Inject constructor(
     /** Пробный логин: true, если сервер — Navidrome и данные верны. */
     suspend fun login(): Boolean = runCatching {
         val session = sessionStore.get() ?: error("Нет активной сессии сервера")
-        val text = request(
-            method = "POST",
-            url = "${baseUrl()}/auth/login",
-            body = json.encodeToString(LoginRequest(session.username, session.password)),
-        )
+        val text =
+            request(
+                method = "POST",
+                url = "${baseUrl()}/auth/login",
+                body = json.encodeToString(LoginRequest(session.username, session.password)),
+            )
         val response = json.decodeFromString<LoginResponse>(text)
         if (response.token.isBlank()) error("Пустой токен Navidrome")
         token = response.token
@@ -97,7 +103,8 @@ class NavidromeClient @Inject constructor(
     /** Активные сессии (клиенты) сервера. */
     suspend fun sessions(): List<NavidromeSession> {
         val text = request("GET", "${baseUrl()}/api/player/", auth = true)
-        return json.decodeFromString<List<NavidromeSession>>(text)
+        return json
+            .decodeFromString<List<NavidromeSession>>(text)
             .sortedByDescending { it.lastSeen.orEmpty() }
     }
 
@@ -108,31 +115,40 @@ class NavidromeClient @Inject constructor(
     }
 
     /** Смена пароля текущего пользователя (Navidrome требует текущий пароль). */
-    suspend fun changePassword(newPassword: String, currentPassword: String) {
+    suspend fun changePassword(
+        newPassword: String,
+        currentPassword: String,
+    ) {
         val id = userId ?: error("Нет профиля Navidrome")
-        val body = buildJsonObject {
-            put("password", newPassword)
-            put("currentPassword", currentPassword)
-        }.toString()
+        val body =
+            buildJsonObject {
+                put("password", newPassword)
+                put("currentPassword", currentPassword)
+            }.toString()
         request("PUT", "${baseUrl()}/api/user/$id", body = body, auth = true)
         // Navidrome bump'ит token_epoch — наш JWT больше не действует
         invalidate()
     }
 
     /** Создание пользователя (только админ). */
-    suspend fun createUser(username: String, password: String, email: String, isAdmin: Boolean) {
-        val body = buildJsonObject {
-            put("userName", username)
-            put("name", username)
-            put("email", email)
-            put("isAdmin", isAdmin)
-            put("password", password)
-        }.toString()
+    suspend fun createUser(
+        username: String,
+        password: String,
+        email: String,
+        isAdmin: Boolean,
+    ) {
+        val body =
+            buildJsonObject {
+                put("userName", username)
+                put("name", username)
+                put("email", email)
+                put("isAdmin", isAdmin)
+                put("password", password)
+            }.toString()
         request("POST", "${baseUrl()}/api/user/", body = body, auth = true)
     }
 
-    private suspend fun baseUrl(): String =
-        sessionStore.get()?.serverUrl?.trimEnd('/') ?: error("Нет активной сессии сервера")
+    private suspend fun baseUrl(): String = sessionStore.get()?.serverUrl?.trimEnd('/') ?: error("Нет активной сессии сервера")
 
     private suspend fun request(
         method: String,
@@ -140,17 +156,20 @@ class NavidromeClient @Inject constructor(
         body: String? = null,
         auth: Boolean = false,
     ): String = withContext(Dispatchers.IO) {
-        val builder = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
+        val builder =
+            Request
+                .Builder()
+                .url(url)
+                .header("Accept", "application/json")
 
         if (auth) {
             val session = sessionStore.get() ?: error("Нет активной сессии сервера")
-            val active = token?.takeIf { tokenOwner == session.username }
-                ?: run {
-                    if (!login()) error("Не удалось войти в Navidrome")
-                    token ?: error("Не удалось получить токен Navidrome")
-                }
+            val active =
+                token?.takeIf { tokenOwner == session.username }
+                    ?: run {
+                        if (!login()) error("Не удалось войти в Navidrome")
+                        token ?: error("Не удалось получить токен Navidrome")
+                    }
             builder.header("X-ND-Authorization", "Bearer $active")
         }
 
@@ -170,7 +189,10 @@ class NavidromeClient @Inject constructor(
     }
 
     @Serializable
-    private data class LoginRequest(val username: String, val password: String)
+    private data class LoginRequest(
+        val username: String,
+        val password: String,
+    )
 
     @Serializable
     private data class LoginResponse(

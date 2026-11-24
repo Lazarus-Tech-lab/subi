@@ -5,10 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.media3.datasource.cache.Cache
 import coil3.ImageLoader
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,7 +28,9 @@ import javax.inject.Inject
 
 /** Настройки приложения (docs/PLAN.md, фаза 5). */
 @HiltViewModel
-class SettingsViewModel @Inject constructor(
+class SettingsViewModel
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     private val settingsStore: SettingsStore,
     private val musicCache: MusicCacheRepository,
@@ -36,9 +38,9 @@ class SettingsViewModel @Inject constructor(
     private val audioStreamCache: Cache,
     private val imageLoader: ImageLoader,
 ) : ViewModel() {
-
-    val settings: StateFlow<AppSettings> = settingsStore.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val settings: StateFlow<AppSettings> =
+        settingsStore.settings
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     /** Ошибка выбора папки (например, нельзя закрепить доступ SAF). */
     private val _folderError = MutableStateFlow<String?>(null)
@@ -49,8 +51,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsStore.setThemeMode(mode) }
 
-    fun setDynamicColor(enabled: Boolean) =
-        viewModelScope.launch { settingsStore.setDynamicColor(enabled) }
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsStore.setDynamicColor(enabled) }
 
     fun setAutoCacheFavorites(enabled: Boolean) = viewModelScope.launch {
         settingsStore.setAutoCacheFavorites(enabled)
@@ -70,9 +71,10 @@ class SettingsViewModel @Inject constructor(
     /** Выбрана папка через SAF — запоминаем доступ к ней на устройстве. */
     fun useCustomCache(uri: Uri) = viewModelScope.launch {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        val persisted = runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, flags)
-        }
+        val persisted =
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
         if (persisted.isFailure) {
             _folderError.value = "Не удалось закрепить доступ к папке — использую папку приложения"
             settingsStore.setCacheLocation(CacheLocation.APP)

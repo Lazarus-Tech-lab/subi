@@ -44,10 +44,14 @@ fun Song.toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
 )
 
 /** Привести `suffix`/`contentType` Subsonic к короткой подписи формата. */
-private fun audioFormat(suffix: String?, contentType: String?): String? {
-    val raw = suffix?.takeIf { it.isNotBlank() }
-        ?: contentType?.substringAfter('/', "")?.takeIf { it.isNotBlank() }
-        ?: return null
+private fun audioFormat(
+    suffix: String?,
+    contentType: String?,
+): String? {
+    val raw =
+        suffix?.takeIf { it.isNotBlank() }
+            ?: contentType?.substringAfter('/', "")?.takeIf { it.isNotBlank() }
+            ?: return null
     return when (raw.lowercase()) {
         "mpeg", "mp3" -> "MP3"
         "mp4", "m4a" -> "M4A"

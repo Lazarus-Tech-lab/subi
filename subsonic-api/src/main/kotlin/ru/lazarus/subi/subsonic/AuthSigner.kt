@@ -10,7 +10,6 @@ import java.util.UUID
  * Чистый JVM-класс без Android-зависимостей — покрывается unit-тестами.
  */
 object AuthSigner {
-
     /** Версия Subsonic REST API, которую декларируем. */
     const val API_VERSION = "1.16.1"
 
@@ -27,5 +26,8 @@ object AuthSigner {
     fun newSalt(): String = UUID.randomUUID().toString().replace("-", "")
 
     /** Токен: `md5(пароль + соль)`. */
-    fun token(password: String, salt: String): String = md5(password + salt)
+    fun token(
+        password: String,
+        salt: String,
+    ): String = md5(password + salt)
 }

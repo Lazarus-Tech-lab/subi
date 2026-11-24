@@ -94,6 +94,7 @@ fun ArtistScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+
                 state.error != null -> Text(
                     text = state.error ?: "Ошибка",
                     modifier = Modifier.align(Alignment.Center),
@@ -146,8 +147,11 @@ fun ArtistScreen(
                                     Icon(
                                         if (state.starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                         contentDescription = if (state.starred) "Убрать из избранного" else "В избранное",
-                                        tint = if (state.starred) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (state.starred) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                     )
                                 }
                             }
@@ -176,13 +180,13 @@ fun ArtistScreen(
                     }
 
                     // Биография из getArtistInfo2 — только если она есть
-                if (!state.biography.isNullOrBlank()) {
-                    item(key = "artist_bio") {
-                        ArtistBiography(text = state.biography!!)
+                    if (!state.biography.isNullOrBlank()) {
+                        item(key = "artist_bio") {
+                            ArtistBiography(text = state.biography!!)
+                        }
                     }
-                }
 
-                if (state.topSongs.isNotEmpty()) {
+                    if (state.topSongs.isNotEmpty()) {
                         item(key = "top_title") {
                             Text(
                                 text = "Популярные треки",

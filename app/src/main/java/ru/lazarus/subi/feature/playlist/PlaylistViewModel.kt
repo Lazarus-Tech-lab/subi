@@ -42,7 +42,9 @@ data class PlaylistUiState(
 
 /** Экран плейлиста (docs/UX.md §3.3): воспроизведение, редактирование, офлайн. */
 @HiltViewModel
-class PlaylistViewModel @Inject constructor(
+class PlaylistViewModel
+@Inject
+constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
@@ -50,7 +52,6 @@ class PlaylistViewModel @Inject constructor(
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
-
     private val playlistId: String = savedStateHandle["playlistId"] ?: ""
 
     private val _state = MutableStateFlow(PlaylistUiState())
@@ -60,10 +61,11 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Как у альбомов: сервер, при отсутствии сети — полные данные из кэша
-                val playlist = runCatching { clientFactory.get()?.getPlaylist(playlistId) }
-                    .getOrNull()
-                    ?: musicCache.cachedPlaylist(playlistId)
-                    ?: error("Плейлист недоступен: нет соединения и кэша")
+                val playlist =
+                    runCatching { clientFactory.get()?.getPlaylist(playlistId) }
+                        .getOrNull()
+                        ?: musicCache.cachedPlaylist(playlistId)
+                        ?: error("Плейлист недоступен: нет соединения и кэша")
                 musicCache.savePlaylist(playlist)
                 _state.update {
                     it.copy(
@@ -90,7 +92,10 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun shuffle() {
-        val tracks = _state.value.tracks.map { it.toPlaybackTrack() }.shuffled()
+        val tracks =
+            _state.value.tracks
+                .map { it.toPlaybackTrack() }
+                .shuffled()
         if (tracks.isNotEmpty()) playerController.play(tracks)
     }
 
@@ -132,7 +137,11 @@ class PlaylistViewModel @Inject constructor(
         _state.update { it.copy(candidatesLoading = true) }
         viewModelScope.launch {
             runCatching {
-                clientFactory.get()?.getStarred2()?.song.orEmpty()
+                clientFactory
+                    .get()
+                    ?.getStarred2()
+                    ?.song
+                    .orEmpty()
                     .filterNot { candidate -> _state.value.tracks.any { it.id == candidate.id } }
             }.onSuccess { songs ->
                 _state.update { it.copy(candidates = songs, candidatesLoading = false) }
@@ -175,6 +184,8 @@ class PlaylistViewModel @Inject constructor(
         clientFactory.get()?.getPlaylist(playlistId)?.also { musicCache.savePlaylist(it) }
     }.getOrNull()
 
-    fun coverArtUrl(id: String?, size: Int = 400): String? =
-        coverArtResolver.model(id, size)
+    fun coverArtUrl(
+        id: String?,
+        size: Int = 400,
+    ): String? = coverArtResolver.model(id, size)
 }

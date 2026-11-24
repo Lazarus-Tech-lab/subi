@@ -3,7 +3,6 @@ package ru.lazarus.subi.feature.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +12,7 @@ import ru.lazarus.subi.core.util.ServerUrl
 import ru.lazarus.subi.domain.repository.AuthRepository
 import ru.lazarus.subi.domain.repository.LoginError
 import ru.lazarus.subi.domain.repository.LoginResult
+import javax.inject.Inject
 
 /** Состояние экрана входа (docs/UX.md §6.1). */
 data class LoginUiState(
@@ -28,17 +28,19 @@ data class LoginUiState(
     val error: LoginError? = null,
 ) {
     val canSubmit: Boolean
-        get() = !loading &&
-            serverUrl.isNotBlank() &&
-            username.isNotBlank() &&
-            password.isNotBlank()
+        get() =
+            !loading &&
+                serverUrl.isNotBlank() &&
+                username.isNotBlank() &&
+                password.isNotBlank()
 }
 
 @HiltViewModel
-class LoginViewModel @Inject constructor(
+class LoginViewModel
+@Inject
+constructor(
     private val authRepository: AuthRepository,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
@@ -66,17 +68,23 @@ class LoginViewModel @Inject constructor(
         }
         _state.update { it.copy(loading = true, urlError = false, error = null) }
         viewModelScope.launch {
-            val result = authRepository.login(
-                serverUrl = current.serverUrl,
-                username = current.username.trim(),
-                password = current.password,
-                rememberPassword = current.rememberPassword,
-            )
+            val result =
+                authRepository.login(
+                    serverUrl = current.serverUrl,
+                    username = current.username.trim(),
+                    password = current.password,
+                    rememberPassword = current.rememberPassword,
+                )
             when (result) {
                 // Успех: сессия обновится → навигация уйдёт с экрана входа
-                is LoginResult.Success -> _state.update { it.copy(loading = false) }
-                is LoginResult.Failure -> _state.update {
-                    it.copy(loading = false, error = result.error)
+                is LoginResult.Success -> {
+                    _state.update { it.copy(loading = false) }
+                }
+
+                is LoginResult.Failure -> {
+                    _state.update {
+                        it.copy(loading = false, error = result.error)
+                    }
                 }
             }
         }

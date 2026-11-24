@@ -12,15 +12,22 @@ import javax.inject.Singleton
  * она оставалась доступной без сети (каталог, избранное, плеер).
  */
 @Singleton
-class CoverArtResolver @Inject constructor(
+class CoverArtResolver
+@Inject
+constructor(
     private val coverCache: CoverCache,
     private val clientFactory: SubsonicClientFactory,
 ) {
-    fun model(coverArtId: String?, size: Int = 300): String? =
-        coverCache.localUri(coverArtId)
-            ?: clientFactory.coverArtUrl(coverArtId, size, signed = false)
+    fun model(
+        coverArtId: String?,
+        size: Int = 300,
+    ): String? = coverCache.localUri(coverArtId)
+        ?: clientFactory.coverArtUrl(coverArtId, size, signed = false)
 
-    suspend fun ensure(coverArtId: String?, size: Int = 300) {
+    suspend fun ensure(
+        coverArtId: String?,
+        size: Int = 300,
+    ) {
         if (coverArtId.isNullOrBlank()) return
         runCatching { coverCache.ensure(coverArtId, size) }
     }

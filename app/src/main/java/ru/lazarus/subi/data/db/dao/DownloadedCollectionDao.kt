@@ -9,7 +9,6 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 
 @Dao
 interface DownloadedCollectionDao {
-
     @Query("SELECT * FROM downloaded_collections WHERE type = :type ORDER BY downloadedAt DESC")
     fun observeByType(type: String): Flow<List<DownloadedCollectionEntity>>
 

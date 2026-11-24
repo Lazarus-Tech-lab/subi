@@ -22,7 +22,10 @@ private val DarkColors = darkColorScheme()
  * - иначе — стандартная палитра Material 3.
  */
 @Composable
-internal fun subiColorScheme(darkTheme: Boolean, dynamicColor: Boolean): ColorScheme {
+internal fun subiColorScheme(
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+): ColorScheme {
     val context = LocalContext.current
     val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return when {

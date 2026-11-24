@@ -45,7 +45,9 @@ class ArtistViewModel @Inject constructor(
     private val _state = MutableStateFlow(ArtistUiState())
     val state: StateFlow<ArtistUiState> = _state.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+    }
 
     private fun load() {
         viewModelScope.launch {
@@ -136,21 +138,23 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
-    /** URL обложки для Coil. */
     /** Поставить/снять звезду артисту (Subsonic `star/unstar`). */
     fun toggleStar() {
         viewModelScope.launch {
             val starred = _state.value.starred
             runCatching {
                 val client = clientFactory.get() ?: error("Нет сессии")
-                if (starred) client.unstar(artistIds = listOf(artistId))
-                else client.star(artistIds = listOf(artistId))
+                if (starred) {
+                    client.unstar(artistIds = listOf(artistId))
+                } else {
+                    client.star(artistIds = listOf(artistId))
+                }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }
             }.onFailure { android.util.Log.w("SubiArtist", "star: ${it.message}") }
         }
     }
 
-    fun coverArtUrl(id: String?, size: Int = 300): String? =
-        coverArtResolver.model(id, size)
+    /** URL обложки для Coil. */
+    fun coverArtUrl(id: String?, size: Int = 300): String? = coverArtResolver.model(id, size)
 }

@@ -1,12 +1,12 @@
 package ru.lazarus.subi.subsonic
 
-import java.net.URLEncoder
-import java.security.SecureRandom
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import retrofit2.Retrofit
 import retrofit2.create
+import java.net.URLEncoder
+import java.security.SecureRandom
 
 /**
  * Клиент Subsonic REST API.
@@ -35,13 +35,15 @@ class SubsonicClient(
     private val httpClient: OkHttpClient = defaultHttpClient,
 ) {
     val api: SubsonicApi by lazy {
-        Retrofit.Builder()
+        Retrofit
+            .Builder()
             .baseUrl(baseUrl.trimEnd('/') + "/rest/")
-            .client(httpClient.newBuilder()
-                .addInterceptor(AuthInterceptor(user, password))
-                .build()
-            )
-            .addConverterFactory(SubsonicConverterFactory.create(json))
+            .client(
+                httpClient
+                    .newBuilder()
+                    .addInterceptor(AuthInterceptor(user, password))
+                    .build(),
+            ).addConverterFactory(SubsonicConverterFactory.create(json))
             .build()
             .create(SubsonicApi::class.java)
     }
@@ -72,8 +74,7 @@ class SubsonicClient(
     suspend fun getGenres(): GenresPayload = api.getGenres()
 
     /** Артисты (ID3). */
-    suspend fun getArtists(musicFolderId: String? = null): ArtistsPayload =
-        api.getArtists(musicFolderId)
+    suspend fun getArtists(musicFolderId: String? = null): ArtistsPayload = api.getArtists(musicFolderId)
 
     /** Детали артиста с альбомами (ID3). */
     suspend fun getArtist(id: String): ArtistWithAlbums = api.getArtist(id)
@@ -173,12 +174,10 @@ class SubsonicClient(
     suspend fun getNowPlaying(): NowPlayingPayload = api.getNowPlaying()
 
     /** Звёздочки (folder-based). */
-    suspend fun getStarred(musicFolderId: String? = null): StarredPayload =
-        api.getStarred(musicFolderId)
+    suspend fun getStarred(musicFolderId: String? = null): StarredPayload = api.getStarred(musicFolderId)
 
     /** Звёздочки (ID3). */
-    suspend fun getStarred2(musicFolderId: String? = null): Starred2Payload =
-        api.getStarred2(musicFolderId)
+    suspend fun getStarred2(musicFolderId: String? = null): Starred2Payload = api.getStarred2(musicFolderId)
 
     // ─── Searching ──────────────────────────────────────────────────────
 
@@ -192,8 +191,16 @@ class SubsonicClient(
         songCount: Int? = null,
         songOffset: Int? = null,
         musicFolderId: String? = null,
-    ): SearchResult2Payload = api.search2(query, artistCount, artistOffset, albumCount,
-        albumOffset, songCount, songOffset, musicFolderId)
+    ): SearchResult2Payload = api.search2(
+        query,
+        artistCount,
+        artistOffset,
+        albumCount,
+        albumOffset,
+        songCount,
+        songOffset,
+        musicFolderId,
+    )
 
     /** Поиск (ID3). */
     suspend fun search3(
@@ -205,14 +212,21 @@ class SubsonicClient(
         songCount: Int? = null,
         songOffset: Int? = null,
         musicFolderId: String? = null,
-    ): SearchResult3Payload = api.search3(query, artistCount, artistOffset, albumCount,
-        albumOffset, songCount, songOffset, musicFolderId)
+    ): SearchResult3Payload = api.search3(
+        query,
+        artistCount,
+        artistOffset,
+        albumCount,
+        albumOffset,
+        songCount,
+        songOffset,
+        musicFolderId,
+    )
 
     // ─── Playlists ──────────────────────────────────────────────────────
 
     /** Плейлисты. */
-    suspend fun getPlaylists(username: String? = null): PlaylistsPayload =
-        api.getPlaylists(username)
+    suspend fun getPlaylists(username: String? = null): PlaylistsPayload = api.getPlaylists(username)
 
     /** Плейлист с песнями. */
     suspend fun getPlaylist(id: String): PlaylistWithSongs = api.getPlaylist(id)
@@ -232,8 +246,14 @@ class SubsonicClient(
         public: Boolean? = null,
         songIdsToAdd: List<String>? = null,
         songIndicesToRemove: List<Int>? = null,
-    ): EmptyPayload = api.updatePlaylist(playlistId, name, comment, public,
-        songIdsToAdd, songIndicesToRemove)
+    ): EmptyPayload = api.updatePlaylist(
+        playlistId,
+        name,
+        comment,
+        public,
+        songIdsToAdd,
+        songIndicesToRemove,
+    )
 
     /** Удалить плейлист. */
     suspend fun deletePlaylist(id: String): EmptyPayload = api.deletePlaylist(id)
@@ -249,8 +269,15 @@ class SubsonicClient(
         size: String? = null,
         estimateContentLength: Boolean? = null,
         converted: Boolean? = null,
-    ): ResponseBody = api.stream(id, maxBitRate, format, timeOffset,
-        size, estimateContentLength, converted)
+    ): ResponseBody = api.stream(
+        id,
+        maxBitRate,
+        format,
+        timeOffset,
+        size,
+        estimateContentLength,
+        converted,
+    )
 
     /** Оригинальный файл (binary). */
     suspend fun download(id: String): ResponseBody = api.download(id)
@@ -263,12 +290,16 @@ class SubsonicClient(
     ): ResponseBody = api.hls(id, bitRates, audioTrack)
 
     /** Субтитры (binary). */
-    suspend fun getCaptions(id: String, format: String? = null): ResponseBody =
-        api.getCaptions(id, format)
+    suspend fun getCaptions(
+        id: String,
+        format: String? = null,
+    ): ResponseBody = api.getCaptions(id, format)
 
     /** Обложка (binary). */
-    suspend fun getCoverArt(id: String, size: Int? = null): ResponseBody =
-        api.getCoverArt(id, size)
+    suspend fun getCoverArt(
+        id: String,
+        size: Int? = null,
+    ): ResponseBody = api.getCoverArt(id, size)
 
     /**
      * URL обложки (`getCoverArt`) с авторизацией.
@@ -283,7 +314,11 @@ class SubsonicClient(
      * @return Полный URL `.../rest/getCoverArt?id=...&size=...` или `null`,
      *  если `coverArtId` пуст.
      */
-    fun coverArtUrl(coverArtId: String?, size: Int? = null, signed: Boolean = true): String? {
+    fun coverArtUrl(
+        coverArtId: String?,
+        size: Int? = null,
+        signed: Boolean = true,
+    ): String? {
         if (coverArtId.isNullOrBlank()) return null
         val params = mutableListOf<Pair<String, String>>("id" to coverArtId)
         if (size != null) params.add("size" to size.toString())
@@ -291,12 +326,13 @@ class SubsonicClient(
     }
 
     /** Текст песни. */
-    suspend fun getLyrics(artist: String? = null, title: String? = null): LyricsPayload =
-        api.getLyrics(artist, title)
+    suspend fun getLyrics(
+        artist: String? = null,
+        title: String? = null,
+    ): LyricsPayload = api.getLyrics(artist, title)
 
     /** Текст песни по id трека (OpenSubsonic) — предпочтительный вариант. */
-    suspend fun getLyricsBySongId(id: String): LyricsListPayload =
-        api.getLyricsBySongId(id)
+    suspend fun getLyricsBySongId(id: String): LyricsListPayload = api.getLyricsBySongId(id)
 
     /** Аватар (binary). */
     suspend fun getAvatar(username: String): ResponseBody = api.getAvatar(username)
@@ -318,7 +354,10 @@ class SubsonicClient(
     ): EmptyPayload = api.unstar(ids, albumIds, artistIds)
 
     /** Оценить. */
-    suspend fun setRating(id: String, rating: Int): EmptyPayload = api.setRating(id, rating)
+    suspend fun setRating(
+        id: String,
+        rating: Int,
+    ): EmptyPayload = api.setRating(id, rating)
 
     /** Scrobble. */
     suspend fun scrobble(
@@ -358,8 +397,7 @@ class SubsonicClient(
     ): PodcastsPayload = api.getPodcasts(includeEpisodes, id)
 
     /** Последние эпизоды. */
-    suspend fun getNewestPodcasts(count: Int? = null): NewestPodcastsPayload =
-        api.getNewestPodcasts(count)
+    suspend fun getNewestPodcasts(count: Int? = null): NewestPodcastsPayload = api.getNewestPodcasts(count)
 
     /** Обновить каналы. */
     suspend fun refreshPodcasts(): EmptyPayload = api.refreshPodcasts()
@@ -374,8 +412,7 @@ class SubsonicClient(
     suspend fun deletePodcastEpisode(id: String): EmptyPayload = api.deletePodcastEpisode(id)
 
     /** Скачать эпизод (binary). */
-    suspend fun downloadPodcastEpisode(id: String): ResponseBody =
-        api.downloadPodcastEpisode(id)
+    suspend fun downloadPodcastEpisode(id: String): ResponseBody = api.downloadPodcastEpisode(id)
 
     // ─── Jukebox ────────────────────────────────────────────────────────
 
@@ -391,8 +428,7 @@ class SubsonicClient(
     // ─── Internet Radio ─────────────────────────────────────────────────
 
     /** Радиостанции. */
-    suspend fun getInternetRadioStations(): InternetRadioStationsPayload =
-        api.getInternetRadioStations()
+    suspend fun getInternetRadioStations(): InternetRadioStationsPayload = api.getInternetRadioStations()
 
     /** Создать станцию. */
     suspend fun createInternetRadioStation(
@@ -410,14 +446,12 @@ class SubsonicClient(
     ): EmptyPayload = api.updateInternetRadioStation(id, streamUrl, name, homepageUrl)
 
     /** Удалить станцию. */
-    suspend fun deleteInternetRadioStation(id: String): EmptyPayload =
-        api.deleteInternetRadioStation(id)
+    suspend fun deleteInternetRadioStation(id: String): EmptyPayload = api.deleteInternetRadioStation(id)
 
     // ─── Chat ───────────────────────────────────────────────────────────
 
     /** Сообщения чата. */
-    suspend fun getChatMessages(since: Long? = null): ChatMessagesPayload =
-        api.getChatMessages(since)
+    suspend fun getChatMessages(since: Long? = null): ChatMessagesPayload = api.getChatMessages(since)
 
     /** Отправить сообщение. */
     suspend fun addChatMessage(message: String): EmptyPayload = api.addChatMessage(message)
@@ -448,10 +482,24 @@ class SubsonicClient(
         shareRole: Boolean? = null,
         videoConversionRole: Boolean? = null,
         musicFolderIds: List<String>? = null,
-    ): EmptyPayload = api.createUser(username, password, email, ldapAuthenticated,
-        adminRole, settingsRole, streamRole, jukeboxRole, downloadRole, uploadRole,
-        coverArtRole, commentRole, podcastRole, shareRole, videoConversionRole,
-        musicFolderIds)
+    ): EmptyPayload = api.createUser(
+        username,
+        password,
+        email,
+        ldapAuthenticated,
+        adminRole,
+        settingsRole,
+        streamRole,
+        jukeboxRole,
+        downloadRole,
+        uploadRole,
+        coverArtRole,
+        commentRole,
+        podcastRole,
+        shareRole,
+        videoConversionRole,
+        musicFolderIds,
+    )
 
     /** Обновить пользователя (admin). */
     suspend fun updateUser(
@@ -472,17 +520,34 @@ class SubsonicClient(
         videoConversionRole: Boolean? = null,
         musicFolderIds: List<String>? = null,
         maxBitRate: Int? = null,
-    ): EmptyPayload = api.updateUser(username, password, email, ldapAuthenticated,
-        adminRole, settingsRole, streamRole, jukeboxRole, downloadRole, uploadRole,
-        coverArtRole, commentRole, podcastRole, shareRole, videoConversionRole,
-        musicFolderIds, maxBitRate)
+    ): EmptyPayload = api.updateUser(
+        username,
+        password,
+        email,
+        ldapAuthenticated,
+        adminRole,
+        settingsRole,
+        streamRole,
+        jukeboxRole,
+        downloadRole,
+        uploadRole,
+        coverArtRole,
+        commentRole,
+        podcastRole,
+        shareRole,
+        videoConversionRole,
+        musicFolderIds,
+        maxBitRate,
+    )
 
     /** Удалить пользователя (admin). */
     suspend fun deleteUser(username: String): EmptyPayload = api.deleteUser(username)
 
     /** Сменить пароль. */
-    suspend fun changePassword(username: String, password: String): EmptyPayload =
-        api.changePassword(username, password)
+    suspend fun changePassword(
+        username: String,
+        password: String,
+    ): EmptyPayload = api.changePassword(username, password)
 
     // ─── Bookmarks ──────────────────────────────────────────────────────
 
@@ -536,17 +601,18 @@ class SubsonicClient(
         signed: Boolean = true,
     ): String {
         val salt = if (signed) AuthSigner.newSalt() else ""
-        val all = buildList {
-            if (signed) {
-                add("u" to user)
-                add("t" to AuthSigner.token(password, salt))
-                add("s" to salt)
+        val all =
+            buildList {
+                if (signed) {
+                    add("u" to user)
+                    add("t" to AuthSigner.token(password, salt))
+                    add("s" to salt)
+                }
+                add("v" to apiVersion)
+                add("c" to clientName)
+                if (json) add("f" to "json")
+                addAll(params)
             }
-            add("v" to apiVersion)
-            add("c" to clientName)
-            if (json) add("f" to "json")
-            addAll(params)
-        }
         return baseUrl.trimEnd('/') + "/rest/$method?" +
             all.joinToString("&") { "${enc(it.first)}=${enc(it.second)}" }
     }
@@ -554,11 +620,12 @@ class SubsonicClient(
     private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
     companion object {
-        private val defaultJson = Json {
-            ignoreUnknownKeys = true
-            coerceInputValues = true
-            explicitNulls = false
-        }
+        private val defaultJson =
+            Json {
+                ignoreUnknownKeys = true
+                coerceInputValues = true
+                explicitNulls = false
+            }
 
         private val defaultHttpClient = OkHttpClient()
     }

@@ -6,4 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
+    // Статанализ (detekt) и форматирование (spotless/ktlint) применяются
+    // в модулях: app и subsonic-api.
+    alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.spotless) apply false
 }

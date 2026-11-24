@@ -22,15 +22,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -222,7 +222,6 @@ fun FavoritesScreen(
 }
 
 @Composable
-
 private fun FavoritesContent(
     state: FavoritesUiState,
     viewModel: FavoritesViewModel,
@@ -331,8 +330,11 @@ private fun FavoritesContent(
         if (songs.isNotEmpty()) {
             item {
                 SectionTitle(
-                    if (offline) "Скачанные треки"
-                    else stringResource(R.string.favorites_songs),
+                    if (offline) {
+                        "Скачанные треки"
+                    } else {
+                        stringResource(R.string.favorites_songs)
+                    },
                 )
             }
             item {

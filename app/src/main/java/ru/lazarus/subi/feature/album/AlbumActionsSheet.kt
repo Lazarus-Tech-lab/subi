@@ -23,8 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,8 +57,11 @@ class AlbumActionsViewModel @Inject constructor(
             _busy.value = true
             runCatching {
                 val client = clientFactory.get() ?: error("Нет сессии")
-                if (starred) client.unstar(albumIds = listOf(albumId))
-                else client.star(albumIds = listOf(albumId))
+                if (starred) {
+                    client.unstar(albumIds = listOf(albumId))
+                } else {
+                    client.star(albumIds = listOf(albumId))
+                }
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
             _busy.value = false
         }

@@ -16,7 +16,6 @@ import retrofit2.http.Query
  * Документация: docs/subsonic-api.md
  */
 interface SubsonicApi {
-
     // ─── System ─────────────────────────────────────────────────────────
 
     /** Проверка учётных данных и версии сервера. */
@@ -596,7 +595,9 @@ interface SubsonicApi {
 
 /** Пустой ответ (пустой корневой элемент). */
 @kotlinx.serialization.Serializable
-data class EmptyPayload(val dummy: Int = 0)
+data class EmptyPayload(
+    val dummy: Int = 0,
+)
 
 /** Ответ search2 (folder-based). §6.
  *  offset/totalHits — пагинация; match — generic-совпадения (Child). */

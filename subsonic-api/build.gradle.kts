@@ -2,6 +2,8 @@ plugins {
     `java-library`
     kotlin("jvm")
     kotlin("plugin.serialization")
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.spotless)
 }
 
 java {
@@ -28,4 +30,24 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("com.squareup.okhttp3:mockwebserver")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+}
+
+// Статический анализ (общий конфиг с :app) и форматирование ktlint.
+detekt {
+    buildUponDefaultConfig.set(true)
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline.set(rootProject.file("config/detekt/baseline-subsonic-api.xml"))
+    parallel.set(true)
+}
+
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint().editorConfigOverride(
+            mapOf(
+                // Длину строк контролирует detekt (с baseline)
+                "ktlint_standard_max-line-length" to "disabled",
+            ),
+        )
+    }
 }

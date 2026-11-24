@@ -1,11 +1,11 @@
 package ru.lazarus.subi.subsonic
 
-import java.io.IOException
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import okhttp3.MediaType.Companion.toMediaType
+import java.io.IOException
 
 /**
  * Кэш JSON-ответов API на уровне OkHttp.
@@ -16,7 +16,6 @@ import okhttp3.MediaType.Companion.toMediaType
 internal class ApiCacheInterceptor(
     private val cache: SubsonicResponseCache,
 ) : Interceptor {
-
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val key = cacheKeyFor(request) ?: return chain.proceed(request)
@@ -32,7 +31,8 @@ internal class ApiCacheInterceptor(
                     cache.put(key, text)
                     cache.onNetworkSuccess()
                 }
-                return response.newBuilder()
+                return response
+                    .newBuilder()
                     .body(bytes.toResponseBody(body.contentType()))
                     .build()
             }
@@ -41,7 +41,8 @@ internal class ApiCacheInterceptor(
             val cached = cache.get(key)
             if (cached != null) {
                 cache.onCacheHit()
-                Response.Builder()
+                Response
+                    .Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
@@ -67,12 +68,14 @@ internal class ApiCacheInterceptor(
         private fun cacheKeyFor(request: okhttp3.Request): String? {
             val url = request.url
             if (url.queryParameter("f") != "json") return null
-            val stable = url.newBuilder()
-                .removeAllQueryParameters("t")
-                .removeAllQueryParameters("s")
-                .removeAllQueryParameters("v")
-                .removeAllQueryParameters("c")
-                .build()
+            val stable =
+                url
+                    .newBuilder()
+                    .removeAllQueryParameters("t")
+                    .removeAllQueryParameters("s")
+                    .removeAllQueryParameters("v")
+                    .removeAllQueryParameters("c")
+                    .build()
             return "${request.method} $stable"
         }
     }

@@ -19,11 +19,12 @@ data class ServerStatus(
 )
 
 @HiltViewModel
-class ServerStatusViewModel @Inject constructor(
+class ServerStatusViewModel
+@Inject
+constructor(
     private val clientFactory: SubsonicClientFactory,
     private val cacheScheduler: FavoriteCacheScheduler,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(ServerStatus())
     val state: StateFlow<ServerStatus> = _state.asStateFlow()
 
@@ -39,11 +40,12 @@ class ServerStatusViewModel @Inject constructor(
     fun check() {
         viewModelScope.launch {
             _state.update { it.copy(checking = true) }
-            val ok = try {
-                clientFactory.get()?.ping() != null
-            } catch (e: Exception) {
-                false
-            }
+            val ok =
+                try {
+                    clientFactory.get()?.ping() != null
+                } catch (e: Exception) {
+                    false
+                }
             _state.update { it.copy(available = ok, checking = false) }
         }
     }

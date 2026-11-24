@@ -8,7 +8,6 @@ import javax.inject.Inject
 
 @HiltAndroidApp
 class SubiApp : Application() {
-
     @Inject
     lateinit var subsonicImageLoader: ImageLoader
 

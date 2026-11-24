@@ -1,0 +1,37 @@
+# Конфигурация detekt для Subi.
+# Дефолтные правила подключены через buildUponDefaultConfig (build.gradle.kts);
+# здесь — только адаптация под Jetpack Compose:
+# https://detekt.dev/docs/introduction/compose
+
+naming:
+  FunctionNaming:
+    # @Composable-функции называются PascalCase (Compose API Guidelines)
+    ignoreAnnotated: ['Composable']
+
+complexity:
+  LongMethod:
+    # Экраны-компоненты закономерно длинны — дробим вручную по смыслу;
+    # не-Compose функции (ViewModel, репозитории) проверяются как обычно
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    # Compose-стиль: параметры со значениями по умолчанию не считаются
+    ignoreDefaultParameters: true
+    allowedFunctionParameters: 10
+    allowedConstructorParameters: 10
+  TooManyFunctions:
+    # Превью не добавляют сложности
+    ignoreAnnotatedFunctions: ['Preview']
+
+style:
+  MagicNumber:
+    # Отключено для этого проекта: в Compose-коде числа — это dp/мс/размеры
+    # (70+ шумных находок при первом запуске), пользы от правила мало.
+    active: false
+  MaxLineLength:
+    # Согласовано с ktlint (140). Тесты исключены: JSON-фикстуры
+    # в строках длиннее любого разумного лимита.
+    maxLineLength: 140
+    excludes: ['**/src/test/**', '**/src/androidTest/**']
+  UnusedPrivateFunction:
+    # @Preview-функции detekt считает неиспользуемыми
+    ignoreAnnotated: ['Preview']

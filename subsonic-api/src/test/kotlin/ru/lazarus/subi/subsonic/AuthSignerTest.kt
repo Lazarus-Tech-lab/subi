@@ -1,6 +1,9 @@
 package ru.lazarus.subi.subsonic
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
 
@@ -9,7 +12,6 @@ import java.security.MessageDigest
  * Векторы взяты из docs/subsonic-api.md §2.
  */
 class AuthSignerTest {
-
     @Test
     fun `md5 - известный вектор "hello"`() {
         assertEquals(

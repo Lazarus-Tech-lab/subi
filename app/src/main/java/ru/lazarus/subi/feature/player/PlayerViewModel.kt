@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +20,7 @@ import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.LyricsLine
+import javax.inject.Inject
 
 /** Состояние текста песни в плеере (только по требованию). */
 data class LyricsUiState(
@@ -48,19 +48,22 @@ private const val SIMILAR_COUNT = 20
  * команды и поток [state] для мини-плеера/полноэкранного плеера/очереди.
  */
 @HiltViewModel
-class PlayerViewModel @Inject constructor(
+class PlayerViewModel
+@Inject
+constructor(
     private val controller: PlayerController,
     private val musicCache: MusicCacheRepository,
     private val clientFactory: SubsonicClientFactory,
 ) : ViewModel() {
-
     /** Глобальное состояние плеера. */
     val state: StateFlow<PlayerState> = controller.state
 
     /** id скачанных треков — чтобы меню плеера знает, что показывать. */
-    val cachedIds: StateFlow<Set<String>> = musicCache.cachedTracks()
-        .map { tracks -> tracks.map { it.id }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val cachedIds: StateFlow<Set<String>> =
+        musicCache
+            .cachedTracks()
+            .map { tracks -> tracks.map { it.id }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val _lyrics = MutableStateFlow(LyricsUiState())
     val lyrics: StateFlow<LyricsUiState> = _lyrics.asStateFlow()
@@ -79,30 +82,37 @@ class PlayerViewModel @Inject constructor(
         lyricsForTrackId = track.id
         _lyrics.value = LyricsUiState(loading = true)
         viewModelScope.launch {
-            val result = runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                // OpenSubsonic может отсутствовать на стороннем сервере —
-                // ошибку этого вызова не считаем фатальной
-                val structured = runCatching { client.getLyricsBySongId(track.id) }
-                    .getOrNull()
-                    ?.structuredLyrics
-                    ?.firstOrNull { it.line.isNotEmpty() }
-                when {
-                    structured != null -> LyricsUiState(lines = structured.line)
-                    else -> {
-                        val text = runCatching { client.getLyrics(track.artist, track.title) }
-                            .getOrNull()?.value
-                        if (text.isNullOrBlank()) {
-                            LyricsUiState(error = "Текст не найден")
-                        } else {
-                            LyricsUiState(plain = text)
+            val result =
+                runCatching {
+                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+                    // OpenSubsonic может отсутствовать на стороннем сервере —
+                    // ошибку этого вызова не считаем фатальной
+                    val structured =
+                        runCatching { client.getLyricsBySongId(track.id) }
+                            .getOrNull()
+                            ?.structuredLyrics
+                            ?.firstOrNull { it.line.isNotEmpty() }
+                    when {
+                        structured != null -> {
+                            LyricsUiState(lines = structured.line)
+                        }
+
+                        else -> {
+                            val text =
+                                runCatching { client.getLyrics(track.artist, track.title) }
+                                    .getOrNull()
+                                    ?.value
+                            if (text.isNullOrBlank()) {
+                                LyricsUiState(error = "Текст не найден")
+                            } else {
+                                LyricsUiState(plain = text)
+                            }
                         }
                     }
+                }.getOrElse { error ->
+                    android.util.Log.w("SubiLyrics", "Не удалось загрузить текст: ${error.message}")
+                    LyricsUiState(error = error.message ?: "Ошибка загрузки")
                 }
-            }.getOrElse { error ->
-                android.util.Log.w("SubiLyrics", "Не удалось загрузить текст: ${error.message}")
-                LyricsUiState(error = error.message ?: "Ошибка загрузки")
-            }
             // Не перезаписываем результат, если за время запроса сменился трек
             if (state.value.current?.id == track.id) _lyrics.value = result
         }
@@ -132,14 +142,18 @@ class PlayerViewModel @Inject constructor(
         if (_similar.value.loading) return
         _similar.value = SimilarUiState(loading = true)
         viewModelScope.launch {
-            val result = runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                // ID3-версия основная, но некоторые серверы отдают только getSimilarSongs
-                val songs = runCatching { client.getSimilarSongs2(track.id, SIMILAR_COUNT) }
-                    .getOrNull()?.song?.takeIf { it.isNotEmpty() }
-                    ?: client.getSimilarSongs(track.id, SIMILAR_COUNT).song
-                songs.map { it.toPlaybackTrack() }.filter { it.id != track.id }
-            }
+            val result =
+                runCatching {
+                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+                    // ID3-версия основная, но некоторые серверы отдают только getSimilarSongs
+                    val songs =
+                        runCatching { client.getSimilarSongs2(track.id, SIMILAR_COUNT) }
+                            .getOrNull()
+                            ?.song
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: client.getSimilarSongs(track.id, SIMILAR_COUNT).song
+                    songs.map { it.toPlaybackTrack() }.filter { it.id != track.id }
+                }
             // За время запроса трек мог смениться — подбор уже неактуален
             if (state.value.current?.id != track.id) return@launch
             val similarTracks = result.getOrNull()
@@ -165,8 +179,10 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun play(tracks: List<PlaybackTrack>, startIndex: Int = 0) =
-        controller.play(tracks, startIndex)
+    fun play(
+        tracks: List<PlaybackTrack>,
+        startIndex: Int = 0,
+    ) = controller.play(tracks, startIndex)
 
     fun togglePlayPause() = controller.togglePlayPause()
 
@@ -184,7 +200,10 @@ class PlayerViewModel @Inject constructor(
 
     fun removeAt(index: Int) = controller.removeAt(index)
 
-    fun insertAt(index: Int, track: PlaybackTrack) = controller.insertAt(index, track)
+    fun insertAt(
+        index: Int,
+        track: PlaybackTrack,
+    ) = controller.insertAt(index, track)
 
     fun clear() = controller.clear()
 

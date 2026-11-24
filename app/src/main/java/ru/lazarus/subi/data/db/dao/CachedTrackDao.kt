@@ -10,7 +10,6 @@ import ru.lazarus.subi.data.db.entity.CachedTrackEntity
 /** Доступ к реестру скачанных треков. */
 @Dao
 interface CachedTrackDao {
-
     @Query("SELECT * FROM cached_tracks ORDER BY downloadedAt ASC")
     fun observeAll(): Flow<List<CachedTrackEntity>>
 

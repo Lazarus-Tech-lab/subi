@@ -1,8 +1,5 @@
 package ru.lazarus.subi.data.repo
 
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +23,9 @@ import ru.lazarus.subi.domain.repository.LoginError
 import ru.lazarus.subi.domain.repository.LoginResult
 import ru.lazarus.subi.subsonic.SubsonicClient
 import ru.lazarus.subi.subsonic.SubsonicException
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Вход через `ping`: нормализация URL → проверка учётных данных →
@@ -35,16 +35,18 @@ import ru.lazarus.subi.subsonic.SubsonicException
  * маршрут навигации не мерцает (docs/ARCHITECTURE.md §4.3).
  */
 @Singleton
-class AuthRepositoryImpl @Inject constructor(
+class AuthRepositoryImpl
+@Inject
+constructor(
     private val json: Json,
     private val sessionStore: SessionStore,
     /** Из NetworkModule: в debug логирует запросы входа. */
     private val okHttpClient: OkHttpClient,
 ) : AuthRepository {
-
-    private val _session = MutableStateFlow(
-        sessionStore.get()?.let { Session(serverUrl = it.serverUrl, username = it.username) },
-    )
+    private val _session =
+        MutableStateFlow(
+            sessionStore.get()?.let { Session(serverUrl = it.serverUrl, username = it.username) },
+        )
     override val session: StateFlow<Session?> = _session.asStateFlow()
 
     override suspend fun login(
@@ -53,32 +55,35 @@ class AuthRepositoryImpl @Inject constructor(
         password: String,
         rememberPassword: Boolean,
     ): LoginResult {
-        val normalizedUrl = ServerUrl.normalize(serverUrl)
-            ?: return failure(ApiErrorKind.InvalidUrl)
+        val normalizedUrl =
+            ServerUrl.normalize(serverUrl)
+                ?: return failure(ApiErrorKind.InvalidUrl)
         if (username.isBlank() || password.isBlank()) {
             return failure(ApiErrorKind.MissingParameter)
         }
 
         // Клиент создаётся с конкретными учётными данными для каждого login
-        val api = SubsonicClient(
-            baseUrl = normalizedUrl,
-            user = username,
-            password = password,
-            httpClient = okHttpClient,
-        ).api
+        val api =
+            SubsonicClient(
+                baseUrl = normalizedUrl,
+                user = username,
+                password = password,
+                httpClient = okHttpClient,
+            ).api
 
         return try {
             val ping = api.ping()
             // Список библиотек не критичен для входа — при отказе просто пустой
-            val folders = try {
-                api.getMusicFolders().musicFolders.map {
-                    MusicFolder(id = it.id, name = it.name ?: it.id)
+            val folders =
+                try {
+                    api.getMusicFolders().musicFolders.map {
+                        MusicFolder(id = it.id, name = it.name ?: it.id)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyList()
-            }
 
             sessionStore.save(
                 StoredSession(
@@ -155,8 +160,10 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun failure(kind: ApiErrorKind, serverMessage: String? = null): LoginResult =
-        LoginResult.Failure(LoginError(kind = kind, serverMessage = serverMessage))
+    private fun failure(
+        kind: ApiErrorKind,
+        serverMessage: String? = null,
+    ): LoginResult = LoginResult.Failure(LoginError(kind = kind, serverMessage = serverMessage))
 }
 
 /** Коды ошибок Subsonic → доменный ApiErrorKind. */

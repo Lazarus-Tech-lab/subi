@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/**
+/*
  * Модели ответов Subsonic REST API (v1.16.1).
  *
  * Все DTO сериализуются из JSON (`f=json`) и игнорируют неизвестные поля.
@@ -27,6 +27,7 @@ data class SubsonicResponse(
     val version: String? = null,
 ) {
     fun isSuccess(): Boolean = status == "ok"
+
     fun isFailed(): Boolean = status == "failed"
 }
 
@@ -40,11 +41,12 @@ data class PingPayload(
 ) {
     /** API-версия сервера независимо от формата `version`. */
     val apiVersion: String?
-        get() = when (val v = version) {
-            is JsonPrimitive -> v.contentOrNull
-            is JsonObject -> (v["apiVersion"] as? JsonPrimitive)?.contentOrNull
-            else -> null
-        }
+        get() =
+            when (val v = version) {
+                is JsonPrimitive -> v.contentOrNull
+                is JsonObject -> (v["apiVersion"] as? JsonPrimitive)?.contentOrNull
+                else -> null
+            }
 }
 
 // ─── Browsing: Music Folders ──────────────────────────────────────────────
@@ -691,21 +693,16 @@ fun JsonObject.items(key: String): List<JsonObject> {
 }
 
 /** Безопасное извлечение строкового поля. */
-fun JsonObject.str(key: String): String? =
-    (this[key] as? JsonPrimitive)?.contentOrNull
+fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
 /** Безопасное извлечение целого поля. */
-fun JsonObject.int(key: String): Int? =
-    (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
+fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
 
 /** Безопасное извлечение long-поля. */
-fun JsonObject.long(key: String): Long? =
-    (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
+fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
 
 /** Безопасное извлечение double-поля. */
-fun JsonObject.double(key: String): Double? =
-    (this[key] as? JsonPrimitive)?.content?.toDoubleOrNull()
+fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.content?.toDoubleOrNull()
 
 /** Безопасное извлечение boolean-поля. */
-fun JsonObject.bool(key: String): Boolean? =
-    (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()

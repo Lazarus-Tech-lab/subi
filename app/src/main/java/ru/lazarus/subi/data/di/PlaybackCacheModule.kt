@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import dagger.Module
@@ -27,13 +27,14 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object PlaybackCacheModule {
-
     private const val CACHE_DIR = "audio_stream_cache"
     private const val MAX_CACHE_BYTES = 512L * 1024 * 1024 // 512 МиБ
 
     @Provides
     @Singleton
-    fun provideAudioCache(@ApplicationContext context: Context): Cache = SimpleCache(
+    fun provideAudioCache(
+        @ApplicationContext context: Context,
+    ): Cache = SimpleCache(
         File(context.cacheDir, CACHE_DIR),
         LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
         StandaloneDatabaseProvider(context),
@@ -51,21 +52,23 @@ object PlaybackCacheModule {
         @ApplicationContext context: Context,
         cache: Cache,
     ): CacheDataSource.Factory {
-        val keyFactory = CacheKeyFactory { dataSpec ->
-            val uri: Uri = dataSpec.uri
-            if (uri.scheme == "file" || uri.scheme == "content") {
-                uri.toString()
-            } else {
-                val stable = uri.buildUpon().clearQuery()
-                uri.queryParameterNames
-                    .filterNot { it in AUTH_PARAMS }
-                    .forEach { name ->
-                        uri.getQueryParameter(name)?.let { stable.appendQueryParameter(name, it) }
-                    }
-                stable.build().toString()
+        val keyFactory =
+            CacheKeyFactory { dataSpec ->
+                val uri: Uri = dataSpec.uri
+                if (uri.scheme == "file" || uri.scheme == "content") {
+                    uri.toString()
+                } else {
+                    val stable = uri.buildUpon().clearQuery()
+                    uri.queryParameterNames
+                        .filterNot { it in AUTH_PARAMS }
+                        .forEach { name ->
+                            uri.getQueryParameter(name)?.let { stable.appendQueryParameter(name, it) }
+                        }
+                    stable.build().toString()
+                }
             }
-        }
-        return CacheDataSource.Factory()
+        return CacheDataSource
+            .Factory()
             .setCache(cache)
             .setCacheKeyFactory(keyFactory)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(context))

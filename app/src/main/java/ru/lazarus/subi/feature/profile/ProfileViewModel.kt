@@ -3,7 +3,6 @@ package ru.lazarus.subi.feature.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +16,7 @@ import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.repository.AuthRepository
 import ru.lazarus.subi.subsonic.NowPlayingEntry
 import ru.lazarus.subi.subsonic.User
+import javax.inject.Inject
 
 /** Состояние экрана профиля. */
 data class ProfileUiState(
@@ -48,17 +48,20 @@ data class ProfileUiState(
  * (только для админа), активные сессии Navidrome и переход в настройки.
  */
 @HiltViewModel
-class ProfileViewModel @Inject constructor(
+class ProfileViewModel
+@Inject
+constructor(
     private val sessionStore: SessionStore,
     private val clientFactory: SubsonicClientFactory,
     private val navidrome: NavidromeClient,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(ProfileUiState())
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+    }
 
     /** Обновить данные профиля и список сессий. */
     fun refresh() = load()
@@ -83,9 +86,10 @@ class ProfileViewModel @Inject constructor(
             if (navidrome.login()) {
                 val sessions = runCatching { navidrome.sessions() }
                 val nowPlaying = runCatching { client.getNowPlaying().entry }
-                val users = runCatching { navidrome.users() }
-                    .getOrDefault(emptyList())
-                    .map { it.toSubsonicUser() }
+                val users =
+                    runCatching { navidrome.users() }
+                        .getOrDefault(emptyList())
+                        .map { it.toSubsonicUser() }
                 _state.update {
                     it.copy(
                         navidrome = true,
@@ -102,11 +106,12 @@ class ProfileViewModel @Inject constructor(
             // Обычный Subsonic-сервер
             val user = runCatching { client.getUser(stored.username) }.getOrNull()
             val admin = user?.adminRole == true
-            val users = if (admin) {
-                runCatching { client.getUsers().user }.getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
+            val users =
+                if (admin) {
+                    runCatching { client.getUsers().user }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
             _state.update {
                 it.copy(
                     navidrome = false,
@@ -126,20 +131,21 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             val s = _state.value
             val currentPassword = sessionStore.get()?.password.orEmpty()
-            val result = runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                if (s.navidrome) {
-                    navidrome.changePassword(newPassword, currentPassword)
-                } else {
-                    client.changePassword(s.username, newPassword)
+            val result =
+                runCatching {
+                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+                    if (s.navidrome) {
+                        navidrome.changePassword(newPassword, currentPassword)
+                    } else {
+                        client.changePassword(s.username, newPassword)
+                    }
+                    // Пароль подписывает запросы — сохраняем новый, иначе
+                    // последующие запросы пойдут со старым
+                    sessionStore.get()?.let { stored ->
+                        sessionStore.save(stored.copy(password = newPassword))
+                    }
+                    navidrome.invalidate()
                 }
-                // Пароль подписывает запросы — сохраняем новый, иначе
-                // последующие запросы пойдут со старым
-                sessionStore.get()?.let { stored ->
-                    sessionStore.save(stored.copy(password = newPassword))
-                }
-                navidrome.invalidate()
-            }
             showMessage(
                 result.fold(
                     onSuccess = { "Пароль изменён" },
@@ -151,29 +157,36 @@ class ProfileViewModel @Inject constructor(
     }
 
     /** Создание пользователя (только для админа). */
-    fun createUser(username: String, password: String, email: String, admin: Boolean) {
+    fun createUser(
+        username: String,
+        password: String,
+        email: String,
+        admin: Boolean,
+    ) {
         viewModelScope.launch {
-            val result = runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                if (_state.value.navidrome) {
-                    navidrome.createUser(username.trim(), password, email.trim(), admin)
-                } else {
-                    client.createUser(
-                        username = username.trim(),
-                        password = password,
-                        email = email.trim(),
-                        adminRole = admin,
-                    )
+            val result =
+                runCatching {
+                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+                    if (_state.value.navidrome) {
+                        navidrome.createUser(username.trim(), password, email.trim(), admin)
+                    } else {
+                        client.createUser(
+                            username = username.trim(),
+                            password = password,
+                            email = email.trim(),
+                            adminRole = admin,
+                        )
+                    }
+                    val users =
+                        if (_state.value.navidrome) {
+                            runCatching { navidrome.users() }
+                                .getOrDefault(emptyList())
+                                .map { it.toSubsonicUser() }
+                        } else {
+                            runCatching { client.getUsers().user }.getOrDefault(emptyList())
+                        }
+                    _state.update { it.copy(users = users) }
                 }
-                val users = if (_state.value.navidrome) {
-                    runCatching { navidrome.users() }
-                        .getOrDefault(emptyList())
-                        .map { it.toSubsonicUser() }
-                } else {
-                    runCatching { client.getUsers().user }.getOrDefault(emptyList())
-                }
-                _state.update { it.copy(users = users) }
-            }
             showMessage(
                 result.fold(
                     onSuccess = { "Пользователь $username создан" },
@@ -190,7 +203,10 @@ class ProfileViewModel @Inject constructor(
         authRepository.logout()
     }
 
-    private fun showMessage(text: String, error: Boolean) {
+    private fun showMessage(
+        text: String,
+        error: Boolean,
+    ) {
         _state.update { it.copy(message = text, messageError = error) }
     }
 }

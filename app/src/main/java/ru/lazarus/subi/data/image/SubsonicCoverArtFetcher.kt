@@ -4,8 +4,8 @@ import coil3.ImageLoader
 import coil3.Uri
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
-import coil3.fetch.Fetcher
 import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import okhttp3.OkHttpClient
@@ -35,25 +35,30 @@ class SubsonicCoverArtFetcher(
     private val data: Uri,
     private val options: Options,
 ) : Fetcher {
-
     override suspend fun fetch(): FetchResult? {
         val session = sessionStore.get() ?: return null
-        val response: Response = okHttpClient.newCall(
-            Request.Builder()
-                .url(authenticatedUrl(data, session))
-                .get()
-                .build(),
-        ).execute()
+        val response: Response =
+            okHttpClient
+                .newCall(
+                    Request
+                        .Builder()
+                        .url(authenticatedUrl(data, session))
+                        .get()
+                        .build(),
+                ).execute()
         if (!response.isSuccessful) {
             throw IOException("getCoverArt: HTTP ${response.code}")
         }
         val body = response.body ?: throw IOException("getCoverArt: empty response body")
         return SourceFetchResult(
-            source = ImageSource(
+            source =
+            ImageSource(
                 source = body.source(),
                 fileSystem = options.fileSystem,
             ),
-            mimeType = response.header("Content-Type")
+            mimeType =
+            response
+                .header("Content-Type")
                 ?.substringBefore(';')
                 ?.takeIf { it.startsWith("image/") },
             dataSource = DataSource.NETWORK,
@@ -67,24 +72,29 @@ class SubsonicCoverArtFetcher(
      * `SubsonicClient.coverArtUrl`/`url`), авторизация не добавляется:
      * иначе сервер получил бы дубли параметров.
      */
-    private fun authenticatedUrl(uri: Uri, session: StoredSession): String {
+    private fun authenticatedUrl(
+        uri: Uri,
+        session: StoredSession,
+    ): String {
         val existing = uri.query.orEmpty()
         val alreadySigned = existing.contains("u=") && existing.contains("t=")
         if (alreadySigned) return uri.toString()
 
         val salt = AuthSigner.newSalt()
-        val query = buildString {
-            if (existing.isNotBlank()) {
-                append(existing)
-                append('&')
+        val query =
+            buildString {
+                if (existing.isNotBlank()) {
+                    append(existing)
+                    append('&')
+                }
+                append("u=").append(URLEncoder.encode(session.username, "UTF-8"))
+                append("&t=").append(AuthSigner.token(session.password, salt))
+                append("&s=").append(salt)
+                append("&v=").append(AuthSigner.API_VERSION)
+                append("&c=").append(AuthSigner.CLIENT_NAME)
             }
-            append("u=").append(URLEncoder.encode(session.username, "UTF-8"))
-            append("&t=").append(AuthSigner.token(session.password, salt))
-            append("&s=").append(salt)
-            append("&v=").append(AuthSigner.API_VERSION)
-            append("&c=").append(AuthSigner.CLIENT_NAME)
-        }
-        return uri.newBuilder()
+        return uri
+            .newBuilder()
             .scheme(uri.scheme)
             .authority(uri.authority)
             .path(uri.path)
@@ -97,7 +107,11 @@ class SubsonicCoverArtFetcher(
         private val sessionStore: SessionStore,
         private val okHttpClient: OkHttpClient,
     ) : Fetcher.Factory<Uri> {
-        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+        override fun create(
+            data: Uri,
+            options: Options,
+            imageLoader: ImageLoader,
+        ): Fetcher? {
             // Локальные обложки из CoverCache (file://) отдаём штатному
             // Coil-фетчеру: он умеет читать файлы, а наш fetcher добавил бы
             // к file-URI query авторизации и сломал путь.

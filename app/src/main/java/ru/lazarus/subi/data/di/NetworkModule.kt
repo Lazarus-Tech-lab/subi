@@ -10,14 +10,14 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.util.concurrent.TimeUnit
-import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import okio.Path.Companion.toOkioPath
 import ru.lazarus.subi.data.image.SubsonicCoverArtFetcher
 import ru.lazarus.subi.data.session.SessionStore
-import okio.Path.Companion.toOkioPath
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
 
 /**
  * Сетевые зависимости. AuthInterceptor здесь НЕ создаётся: он привязан
@@ -26,7 +26,6 @@ import okio.Path.Companion.toOkioPath
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-
     /** JSON: неизвестные поля игнорируем (совместимость с OpenSubsonic). */
     @Provides
     @Singleton
@@ -39,15 +38,20 @@ object NetworkModule {
     /** Базовый клиент: таймауты 15 с (docs/API.md §1), лог — только debug. */
     @Provides
     @Singleton
-    fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = if (isDebugBuild(context)) {
-                HttpLoggingInterceptor.Level.BODY
-            } else {
-                HttpLoggingInterceptor.Level.NONE
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+    ): OkHttpClient {
+        val logging =
+            HttpLoggingInterceptor().apply {
+                level =
+                    if (isDebugBuild(context)) {
+                        HttpLoggingInterceptor.Level.BODY
+                    } else {
+                        HttpLoggingInterceptor.Level.NONE
+                    }
             }
-        }
-        return OkHttpClient.Builder()
+        return OkHttpClient
+            .Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(logging)
@@ -67,17 +71,16 @@ object NetworkModule {
         @ApplicationContext context: Context,
         sessionStore: SessionStore,
         okHttpClient: OkHttpClient,
-    ): ImageLoader = ImageLoader.Builder(context)
+    ): ImageLoader = ImageLoader
+        .Builder(context)
         .components {
             add(SubsonicCoverArtFetcher.Factory(sessionStore, okHttpClient))
-        }
-        .diskCache(
-            DiskCache.Builder()
+        }.diskCache(
+            DiskCache
+                .Builder()
                 .directory(context.cacheDir.toOkioPath() / "image_cache")
-                .build()
-        )
-        .build()
+                .build(),
+        ).build()
 
-    private fun isDebugBuild(context: Context): Boolean =
-        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    private fun isDebugBuild(context: Context): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 }

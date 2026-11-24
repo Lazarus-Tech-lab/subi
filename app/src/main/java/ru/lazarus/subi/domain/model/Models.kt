@@ -1,6 +1,6 @@
 package ru.lazarus.subi.domain.model
 
-/**
+/*
  * Доменные модели (MVP: базовые поля для UI; детальные — Фаза 2).
  * Маппинг из SubsonicDto — в data-слое (CatalogRepository).
  */
@@ -110,7 +110,7 @@ fun formatDuration(seconds: Int): String {
     val minutes = (seconds % 3600) / 60
     val secs = seconds % 60
     return when {
-        hours > 0 -> "${hours}:" + "%02d".format(minutes) + ":" + "%02d".format(secs)
+        hours > 0 -> "$hours:" + "%02d".format(minutes) + ":" + "%02d".format(secs)
         else -> "$minutes:" + "%02d".format(secs)
     }
 }

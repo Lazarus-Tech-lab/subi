@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 17 — toolchain компиляции (jvmToolchain/compileOptions),
+      # 25 — Gradle daemon (см. gradle/gradle-daemon-jvm.properties)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Статический анализ и форматирование
+        run: ./gradlew detekt spotlessCheck --stacktrace
+
+      - name: Тесты
+        run: ./gradlew :subsonic-api:test :app:testDebugUnitTest --stacktrace

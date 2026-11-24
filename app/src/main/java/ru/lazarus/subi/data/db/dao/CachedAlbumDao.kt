@@ -9,7 +9,6 @@ import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
 /** Доступ к кэшу полных данных альбомов. */
 @Dao
 interface CachedAlbumDao {
-
     @Query("SELECT * FROM cached_albums WHERE id = :id")
     suspend fun get(id: String): CachedAlbumEntity?
 
