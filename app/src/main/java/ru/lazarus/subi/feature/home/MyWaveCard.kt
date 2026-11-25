@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +62,7 @@ import kotlin.math.sin
 @Composable
 fun MyWaveCard(viewModel: MyWaveViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isPlaying by viewModel.playing.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val blobColors = remember(scheme.primary, scheme.secondary, scheme.tertiary) {
         listOf(scheme.primary, scheme.secondary, scheme.tertiary)
@@ -72,6 +76,8 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
     }
 
     Card(
+        // Тап по любой части карточки (кроме списков) — старт/пауза волны
+        onClick = viewModel::toggle,
         modifier = Modifier.fillMaxWidth().height(216.dp),
         colors =
         CardDefaults.cardColors(
@@ -104,21 +110,39 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
             }
 
             Column(
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
+                modifier =
+                Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = stringResource(R.string.wave_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.wave_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(onClick = viewModel::toggle) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription =
+                            stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
                 val subtitle =
                     when {
                         state.loading -> stringResource(R.string.wave_loading)
 
                         state.error != null -> state.error
 
-                        state.started ->
+                        state.started && !isPlaying ->
+                            stringResource(
+                                R.string.wave_paused,
+                                stringResource(state.selectedPreset.labelRes),
+                            )
+
+                        isPlaying ->
                             stringResource(
                                 R.string.wave_now_playing,
                                 stringResource(state.selectedPreset.labelRes),

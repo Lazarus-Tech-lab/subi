@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.domain.model.PlaybackTrack
@@ -52,7 +55,16 @@ constructor(
 
     /** Избранные треки с сервера или converted из локального кэша. */
     private var starred: List<Song> = emptyList()
+
+    /** id треков последней очереди волны — чтобы кнопка не трогала чужую музыку. */
+    private var waveTrackIds: Set<String> = emptySet()
     private var playJob: Job? = null
+
+    /** Играет ли сейчас именно волна (а не другая музыка из очереди). */
+    val playing: StateFlow<Boolean> =
+        playerController.state
+            .map { it.isPlaying && it.current?.id in waveTrackIds }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val artistCache = mutableMapOf<String, List<PlaybackTrack>>()
 
     init {
@@ -80,6 +92,24 @@ constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Тап по карточке: запустить волну, поставить на паузу или продолжить.
+     * Если сейчас играет другая музыка — её не трогаем, строим свою очередь.
+     */
+    fun toggle() {
+        if (playing.value) {
+            playerController.pause()
+            return
+        }
+        val currentId = playerController.state.value.current?.id
+        if (currentId != null && currentId in waveTrackIds) {
+            playerController.togglePlayPause()
+            _state.update { it.copy(started = true) }
+            return
+        }
+        play()
     }
 
     /** Выбрать пресет и сразу начать воспроизведение. */
@@ -111,6 +141,7 @@ constructor(
                     }
                     return@launch
                 }
+                waveTrackIds = queue.map { it.id }.toSet()
                 playerController.play(queue)
                 _state.update { it.copy(loading = false, started = true) }
             }
