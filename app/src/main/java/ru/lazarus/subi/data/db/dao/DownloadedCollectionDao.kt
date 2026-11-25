@@ -12,6 +12,9 @@ interface DownloadedCollectionDao {
     @Query("SELECT * FROM downloaded_collections WHERE type = :type ORDER BY downloadedAt DESC")
     fun observeByType(type: String): Flow<List<DownloadedCollectionEntity>>
 
+    @Query("SELECT * FROM downloaded_collections WHERE id = :id")
+    suspend fun get(id: String): DownloadedCollectionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(collection: DownloadedCollectionEntity)
 

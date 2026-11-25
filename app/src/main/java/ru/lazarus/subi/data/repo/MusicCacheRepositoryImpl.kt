@@ -30,6 +30,7 @@ import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.subsonic.AlbumWithSongs
 import ru.lazarus.subi.subsonic.PlaylistWithSongs
+import ru.lazarus.subi.subsonic.Song
 import java.io.File
 import java.io.OutputStream
 import javax.inject.Inject
@@ -243,6 +244,17 @@ constructor(
         }
     }
 
+    override suspend fun offlineAlbum(id: String): AlbumWithSongs? = withContext(Dispatchers.IO) {
+        cachedAlbum(id) ?: run {
+            // Альбом мог быть скачан до появления таблицы полных данных
+            // (или сохранение шапки не прошло) — восстанавливаем его из
+            // реестра загруженных альбомов и самих аудиофайлов
+            val collection = collectionsDao.get(id)?.takeIf { it.type == "album" }
+                ?: return@withContext null
+            buildOfflineAlbum(collection, dao.all())
+        }
+    }
+
     override suspend fun savePlaylist(playlist: PlaylistWithSongs) = withContext(Dispatchers.IO) {
         runCatching {
             playlistDao.insert(CachedPlaylistEntity(id = playlist.id, json = json.encodeToString(playlist)))
@@ -347,4 +359,39 @@ constructor(
         const val OFFLINE_DIR = "offline_audio"
         const val COVER_ART_SIZE = 300
     }
+}
+
+/**
+ * Собрать данные альбома из реестра скачанных коллекций и кэша треков.
+ * Треки сопоставляются по названию альбома — id альбома в записи трека
+ * не сохраняется (обратная совместимость с уже скачанными файлами).
+ */
+internal fun buildOfflineAlbum(
+    collection: DownloadedCollectionEntity,
+    tracks: List<CachedTrackEntity>,
+): AlbumWithSongs? {
+    val albumTracks = tracks.filter { it.album.equals(collection.name, ignoreCase = true) }
+    if (albumTracks.isEmpty()) return null
+    return AlbumWithSongs(
+        id = collection.id,
+        name = collection.name,
+        coverArt = collection.coverArt,
+        songCount = albumTracks.size,
+        duration = albumTracks.sumOf { it.durationSec ?: 0 },
+        song =
+        albumTracks.map { track ->
+            Song(
+                id = track.id,
+                title = track.title,
+                album = track.album,
+                artist = track.artist,
+                albumId = collection.id,
+                coverArt = track.coverArt,
+                duration = track.durationSec,
+                // В кэше хранится только факт лайка, а не timestamp —
+                // для UI важна только не-null метка
+                starred = if (track.starred) "1" else null,
+            )
+        },
+    )
 }

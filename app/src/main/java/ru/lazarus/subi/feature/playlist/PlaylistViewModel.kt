@@ -61,30 +61,47 @@ constructor(
 
     init {
         viewModelScope.launch {
-            try {
-                // Как у альбомов: сервер, при отсутствии сети — полные данные из кэша
-                val playlist =
-                    runCatching { playlists.getPlaylist(playlistId) }
-                        .getOrNull()
-                        ?: musicCache.cachedPlaylist(playlistId)
-                        ?: error("Плейлист недоступен: нет соединения и кэша")
-                musicCache.savePlaylist(playlist)
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        name = playlist.name,
-                        owner = playlist.owner,
-                        coverArt = playlist.coverArt,
-                        tracks = playlist.entry,
-                    )
-                }
-                viewModelScope.launch(Dispatchers.IO) {
-                    coverArtResolver.ensure(playlist.coverArt)
-                    playlist.entry.forEach { coverArtResolver.ensure(it.coverArt) }
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message) }
+            // Как у альбомов: скачанный плейлист открывается из кэша сразу,
+            // а сервер только обновляет данные в фоне
+            val local = runCatching { musicCache.cachedPlaylist(playlistId) }.getOrNull()
+            if (local != null) {
+                show(local)
+                runCatching { playlists.getPlaylist(playlistId) }
+                    .onSuccess { fresh ->
+                        musicCache.savePlaylist(fresh)
+                        show(fresh)
+                    }
+                return@launch
             }
+
+            runCatching { playlists.getPlaylist(playlistId) }
+                .onSuccess { playlist ->
+                    musicCache.savePlaylist(playlist)
+                    show(playlist)
+                }
+                .onFailure { e ->
+                    android.util.Log.w("SubiPlaylist", "getPlaylist: ${e.message}")
+                    _state.update {
+                        it.copy(loading = false, error = "Плейлист недоступен: нет соединения и кэша")
+                    }
+                }
+        }
+    }
+
+    private fun show(playlist: PlaylistWithSongs) {
+        _state.update {
+            it.copy(
+                loading = false,
+                error = null,
+                name = playlist.name,
+                owner = playlist.owner,
+                coverArt = playlist.coverArt,
+                tracks = playlist.entry,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            coverArtResolver.ensure(playlist.coverArt)
+            playlist.entry.forEach { coverArtResolver.ensure(it.coverArt) }
         }
     }
 

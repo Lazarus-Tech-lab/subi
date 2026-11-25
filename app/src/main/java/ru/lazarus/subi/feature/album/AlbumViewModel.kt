@@ -16,6 +16,7 @@ import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
+import ru.lazarus.subi.subsonic.AlbumWithSongs
 import ru.lazarus.subi.subsonic.Song
 import javax.inject.Inject
 
@@ -49,32 +50,53 @@ constructor(
 
     init {
         viewModelScope.launch {
-            try {
-                // Сначала сервер, при отсутствии сети — полные данные из кэша
-                val album =
-                    runCatching { catalog.getAlbum(albumId) }
-                        .getOrNull()
-                        ?: musicCache.cachedAlbum(albumId)
-                        ?: error("Альбом недоступен: нет соединения и кэша")
-                musicCache.saveAlbum(album)
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        name = album.name,
-                        artist = album.artist,
-                        artistId = album.artistId,
-                        coverArt = album.coverArt,
-                        starred = album.starred != null,
-                        songs = album.song,
-                    )
-                }
-                viewModelScope.launch(Dispatchers.IO) {
-                    coverArtResolver.ensure(album.coverArt)
-                    album.song.forEach { coverArtResolver.ensure(it.coverArt) }
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message) }
+            // Скачанный альбом открывается из кэша сразу: сервер может быть
+            // недоступен, а ждать 15-секундного таймаута не должен даже
+            // тот, кто просто хочет посмотреть свои треки
+            val local = runCatching { musicCache.offlineAlbum(albumId) }.getOrNull()
+            if (local != null) {
+                show(local)
+                // Сервер — только фоновое обновление; ошибка здесь не
+                // превращает уже показанный офлайн-альбом в недоступный
+                runCatching { catalog.getAlbum(albumId) }
+                    .onSuccess { fresh ->
+                        musicCache.saveAlbum(fresh)
+                        show(fresh)
+                    }
+                return@launch
             }
+
+            // Кэша нет — без сервера альбом действительно недоступен
+            runCatching { catalog.getAlbum(albumId) }
+                .onSuccess { album ->
+                    musicCache.saveAlbum(album)
+                    show(album)
+                }
+                .onFailure { e ->
+                    android.util.Log.w("SubiAlbum", "getAlbum: ${e.message}")
+                    _state.update {
+                        it.copy(loading = false, error = "Альбом недоступен: нет соединения и кэша")
+                    }
+                }
+        }
+    }
+
+    private fun show(album: AlbumWithSongs) {
+        _state.update {
+            it.copy(
+                loading = false,
+                error = null,
+                name = album.name,
+                artist = album.artist,
+                artistId = album.artistId,
+                coverArt = album.coverArt,
+                starred = album.starred != null,
+                songs = album.song,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            coverArtResolver.ensure(album.coverArt)
+            album.song.forEach { coverArtResolver.ensure(it.coverArt) }
         }
     }
 

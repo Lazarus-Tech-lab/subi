@@ -48,6 +48,12 @@ interface MusicCacheRepository {
     /** Альбом из локального кэша или null. */
     suspend fun cachedAlbum(id: String): AlbumWithSongs?
 
+    /**
+     * Альбом для офлайн-открытия: полные данные из кэша, а при их отсутствии —
+     * восстановление из реестра скачанных альбомов и самих скачанных треков.
+     */
+    suspend fun offlineAlbum(id: String): AlbumWithSongs?
+
     /** Сохранить полные данные плейлиста (шапка + треки) для офлайн-открытия. */
     suspend fun savePlaylist(playlist: PlaylistWithSongs)
 
