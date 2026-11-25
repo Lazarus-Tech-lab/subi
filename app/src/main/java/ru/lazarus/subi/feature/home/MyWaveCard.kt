@@ -93,16 +93,17 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
         ),
     ) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) {
-            // Фон-«лава»: три мягких градиентных пятна, смещающиеся по синусоиде
+            // Фон-«лава»: три мягких градиентных пятна, смещающиеся по синусоиде.
+            // Размеры увеличены на 20% — одинаково для всех пресетов и жанров.
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val base = size.minDimension
                 blobColors.forEachIndexed { index, color ->
-                    val dx = base * 0.16f * sin(phase + index * 2.1f)
-                    val dy = base * 0.13f * cos(phase * 0.8f + index * 1.7f)
+                    val dx = base * 0.192f * sin(phase + index * 2.1f)
+                    val dy = base * 0.156f * cos(phase * 0.8f + index * 1.7f)
                     val center = Offset(cx + dx, cy + dy)
-                    val radius = base * (0.48f + 0.06f * sin(phase + index))
+                    val radius = base * (0.576f + 0.072f * sin(phase + index))
                     drawCircle(
                         center = center,
                         radius = radius,
