@@ -21,6 +21,11 @@ data class PlayerState(
     val connected: Boolean = false,
     /** URL обложки текущего трека (уже подписанный — из MediaItem). */
     val currentArtwork: String? = null,
+    /** Скорость воспроизведения (0.75x–2x). */
+    val speed: Float = 1f,
+    /** Оставшееся время таймера сна, мс; null — таймер выключен. */
+    val sleepTimerRemainingMs: Long? = null,
+    val sleepTimerTotalMs: Long? = null,
 ) {
     /** Текущий трек или `null`, если очередь пуста. */
     val current: PlaybackTrack?
@@ -29,6 +34,13 @@ data class PlayerState(
     /** Есть ли что воспроизводить (мини-плеер показывается только тогда). */
     val hasQueue: Boolean
         get() = items.isNotEmpty()
+
+    val sleepTimerActive: Boolean
+        get() = sleepTimerRemainingMs != null
+
+    /** Оставшееся время таймера сна в формате «м:сс». */
+    val sleepTimerFormatted: String?
+        get() = sleepTimerRemainingMs?.let { formatDuration((it / 1000).toInt()) }
 
     /** Текущий трек «в избранном». */
     val isFavorite: Boolean

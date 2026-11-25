@@ -111,6 +111,8 @@ private fun PlayerState.toUiState(emptyTitle: String): PlayerUiState = PlayerUiS
     shuffleEnabled = shuffle,
     repeatEnabled = repeatMode != RepeatMode.OFF,
     format = current?.format,
+    speed = speed,
+    sleepTimer = sleepTimerFormatted,
 )
 
 /**
@@ -539,6 +541,9 @@ private fun PlayerOverlay(
                     onSeek = player::seekTo,
                     onToggleShuffle = { player.setShuffle(!playerState.shuffle) },
                     onToggleRepeat = player::cycleRepeat,
+                    onSpeedSelect = player::setSpeed,
+                    onSleepTimerSelect = { minutes -> player.setSleepTimer(minutes * 60_000L) },
+                    onSleepTimerCancel = player::cancelSleepTimer,
                     onToggleLike = player::toggleFavorite,
                     onQueueClick = { onQueueOpenChange(true) },
                     // Похожие треки: встают после текущего, не прерывая его

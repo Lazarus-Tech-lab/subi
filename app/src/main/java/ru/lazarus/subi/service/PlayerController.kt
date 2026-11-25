@@ -3,6 +3,7 @@ package ru.lazarus.subi.service
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -88,6 +89,8 @@ constructor(
     private var tracks: List<PlaybackTrack> = emptyList()
 
     private var tickerJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepDeadlineMs: Long? = null
 
     /** id трека, по которому уже отправлен scrobble-подтверждение. */
     private var scrobbledForId: String? = null
@@ -224,6 +227,44 @@ constructor(
             }
     }
 
+    /** Скорость воспроизведения (Media3 сам применит её к потоку). */
+    fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed.coerceIn(0.5f, 2f)) }
+
+    /**
+     * Таймер сна: через [durationMs] ставим плеер на паузу. Оставшееся время
+     * публикуется в [state] раз в секунду — UI показывает обратный отсчёт.
+     */
+    fun setSleepTimer(durationMs: Long) {
+        sleepTimerJob?.cancel()
+        val deadline = SystemClock.elapsedRealtime() + durationMs
+        sleepDeadlineMs = deadline
+        _state.update { it.copy(sleepTimerTotalMs = durationMs, sleepTimerRemainingMs = durationMs) }
+        sleepTimerJob =
+            scope.launch {
+                var active = true
+                while (isActive && active) {
+                    delay(1_000L)
+                    val remaining = (sleepDeadlineMs ?: 0L) - SystemClock.elapsedRealtime()
+                    if (remaining <= 0L) {
+                        pause()
+                        sleepDeadlineMs = null
+                        _state.update { it.copy(sleepTimerRemainingMs = null, sleepTimerTotalMs = null) }
+                        active = false
+                    } else {
+                        _state.update { it.copy(sleepTimerRemainingMs = remaining) }
+                    }
+                }
+            }
+    }
+
+    /** Выключить таймер сна, не останавливая воспроизведение. */
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepDeadlineMs = null
+        _state.update { it.copy(sleepTimerRemainingMs = null, sleepTimerTotalMs = null) }
+    }
+
     /** Убрать трек из очереди (свайп в экране очереди). */
     fun removeAt(index: Int) = withController { player ->
         if (index in 0 until player.mediaItemCount) {
@@ -249,6 +290,7 @@ constructor(
 
     /** Очистить очередь. */
     fun clear() = withController { player ->
+        cancelSleepTimer()
         player.stop()
         player.clearMediaItems()
         tracks = emptyList()
@@ -364,6 +406,7 @@ constructor(
                     ?.mediaMetadata
                     ?.artworkUri
                     ?.toString(),
+                speed = player.playbackParameters.speed,
             )
         }
     }
@@ -397,6 +440,7 @@ constructor(
                     this@PlayerController.controller = null
                     tickerJob?.cancel()
                     tickerJob = null
+                    cancelSleepTimer()
                     _state.update { it.copy(connected = false) }
                 }
             }

@@ -196,6 +196,12 @@ constructor(
 
     fun cycleRepeat() = controller.cycleRepeat()
 
+    fun setSpeed(speed: Float) = controller.setSpeed(speed)
+
+    fun setSleepTimer(durationMs: Long) = controller.setSleepTimer(durationMs)
+
+    fun cancelSleepTimer() = controller.cancelSleepTimer()
+
     fun removeAt(index: Int) = controller.removeAt(index)
 
     fun insertAt(

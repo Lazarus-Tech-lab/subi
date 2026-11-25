@@ -123,6 +123,13 @@
     <string name="player_similar_error">Не удалось подобрать похожие треки</string>
     <string name="player_similar_empty">Похожие треки не найдены</string>
 
+    <!-- Скорость воспроизведения и таймер сна -->
+    <string name="player_speed">Скорость</string>
+    <string name="player_sleep_timer">Таймер сна</string>
+    <string name="player_sleep_timer_off">Выключить таймер</string>
+    <string name="player_sleep_timer_min">%1$d мин</string>
+    <string name="player_sleep_timer_active">Таймер: %1$s</string>
+
     <!-- Лента 30-секундных сниппетов (docs/UX.md §1.5) -->
     <string name="home_snippets_title">Сниппеты</string>
     <string name="home_snippets_subtitle">30 секунд случайной музыки</string>

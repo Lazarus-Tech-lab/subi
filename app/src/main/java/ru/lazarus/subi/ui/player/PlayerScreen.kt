@@ -52,6 +52,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -120,6 +123,9 @@ data class PlayerUiState(
     val repeatEnabled: Boolean = false,
     /** Формат аудио (MP3, OPUS, FLAC…) — показывается под исполнителем. */
     val format: String? = null,
+    val speed: Float = 1f,
+    /** Оставшееся время таймера сна («5:30») или null, если он выключен. */
+    val sleepTimer: String? = null,
 )
 
 /** Полноэкранный плеер. */
@@ -137,6 +143,13 @@ fun PlayerScreen(
     onSeek: (positionMs: Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
+    /** Открыть выбор скорости воспроизведения. */
+    onSpeedClick: () -> Unit = {},
+    /** Открыть выбор таймера сна. */
+    onSleepTimerClick: () -> Unit = {},
+    onSpeedSelect: (Float) -> Unit = {},
+    onSleepTimerSelect: (Long) -> Unit = {},
+    onSleepTimerCancel: () -> Unit = {},
     onToggleLike: () -> Unit,
     onQueueClick: () -> Unit,
     /** Поставить похожие треки (getSimilarSongs2) после текущего — не прерывая его. */
@@ -155,6 +168,8 @@ fun PlayerScreen(
     var closeDragY by remember { mutableFloatStateOf(0f) }
     var trackDragX by remember { mutableFloatStateOf(0f) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showSpeed by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -185,8 +200,38 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                IconButton(onClick = onMoreClick) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        showSpeed = true
+                        onSpeedClick()
+                    }) {
+                        Icon(
+                            Icons.Rounded.Speed,
+                            contentDescription = stringResource(R.string.player_speed),
+                            tint = if (state.speed != 1f) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    IconButton(onClick = {
+                        showSleepTimer = true
+                        onSleepTimerClick()
+                    }) {
+                        Icon(
+                            Icons.Rounded.Bedtime,
+                            contentDescription = stringResource(R.string.player_sleep_timer),
+                            tint = if (state.sleepTimer != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    IconButton(onClick = onMoreClick) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
+                    }
                 }
             }
 
@@ -273,6 +318,24 @@ fun PlayerScreen(
                             text = state.format,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val speedText =
+                        if (state.speed == 1f) {
+                            null
+                        } else {
+                            String.format(Locale.US, "%.2f", state.speed).trimEnd('0', '.') + "×"
+                        }
+                    val statuses =
+                        listOfNotNull(
+                            speedText,
+                            state.sleepTimer?.let { stringResource(R.string.player_sleep_timer_active, it) },
+                        )
+                    if (statuses.isNotEmpty()) {
+                        Text(
+                            text = statuses.joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -421,6 +484,116 @@ fun PlayerScreen(
             positionMs = state.positionMs,
             onDismiss = { showLyrics = false },
         )
+    }
+    if (showSpeed) {
+        SpeedSheet(
+            current = state.speed,
+            onSelect = { speed ->
+                onSpeedSelect(speed)
+                showSpeed = false
+            },
+            onDismiss = { showSpeed = false },
+        )
+    }
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            current = state.sleepTimer,
+            onSelect = { minutes ->
+                onSleepTimerSelect(minutes)
+                showSleepTimer = false
+            },
+            onCancel = {
+                onSleepTimerCancel()
+                showSleepTimer = false
+            },
+            onDismiss = { showSleepTimer = false },
+        )
+    }
+}
+
+/** Выбор скорости воспроизведения (0.75×–2×). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedSheet(
+    current: Float,
+    onSelect: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = stringResource(R.string.player_speed),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+            val label = String.format(Locale.US, "%.2f", speed).trimEnd('0', '.') + "×"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable { onSelect(speed) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (speed == current) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Таймер сна: выключить или через 5/15/30/60 минут. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerSheet(
+    current: String?,
+    onSelect: (Long) -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = stringResource(R.string.player_sleep_timer),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.player_sleep_timer_off),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (current == null) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        listOf(5L, 15L, 30L, 60L).forEach { minutes ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable { onSelect(minutes) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.player_sleep_timer_min, minutes),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
