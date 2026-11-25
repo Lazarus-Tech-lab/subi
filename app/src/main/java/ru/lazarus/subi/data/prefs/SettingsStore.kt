@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import ru.lazarus.subi.core.theme.PaletteMode
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +24,8 @@ enum class CacheLocation { APP, CUSTOM }
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = true,
+    /** Цветовая палитра: Material (по умолчанию) или Gruvbox. */
+    val palette: PaletteMode = PaletteMode.MATERIAL,
     val cacheLocation: CacheLocation = CacheLocation.APP,
     val customCacheUri: String? = null,
     val autoCacheFavorites: Boolean = false,
@@ -44,6 +47,9 @@ class SettingsStore @Inject constructor(
             themeMode = prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.DARK,
             dynamicColor = prefs[KEY_DYNAMIC] ?: true,
+            palette =
+            prefs[KEY_PALETTE]?.let { runCatching { PaletteMode.valueOf(it) }.getOrNull() }
+                ?: PaletteMode.MATERIAL,
             cacheLocation = prefs[KEY_CACHE_LOCATION]
                 ?.let { runCatching { CacheLocation.valueOf(it) }.getOrNull() }
                 ?: CacheLocation.APP,
@@ -57,6 +63,8 @@ class SettingsStore @Inject constructor(
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME] = mode.name }
 
     suspend fun setDynamicColor(enabled: Boolean) = edit { it[KEY_DYNAMIC] = enabled }
+
+    suspend fun setPalette(mode: PaletteMode) = edit { it[KEY_PALETTE] = mode.name }
 
     suspend fun setCacheLocation(location: CacheLocation, treeUri: String? = null) = edit { prefs ->
         prefs[KEY_CACHE_LOCATION] = location.name
@@ -83,6 +91,7 @@ class SettingsStore @Inject constructor(
     private companion object {
         val KEY_THEME = stringPreferencesKey("theme_mode")
         val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val KEY_PALETTE = stringPreferencesKey("palette_mode")
         val KEY_CACHE_LOCATION = stringPreferencesKey("cache_location")
         val KEY_CACHE_URI = stringPreferencesKey("cache_tree_uri")
         val KEY_AUTO_CACHE = booleanPreferencesKey("auto_cache_favorites")
