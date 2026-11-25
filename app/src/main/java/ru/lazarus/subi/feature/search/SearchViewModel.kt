@@ -10,11 +10,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.session.SearchHistoryStore
+import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.domain.repository.SearchRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Song
@@ -39,7 +42,15 @@ data class SearchUiState(
     val error: SearchError? = null,
     /** Последние запросы (docs/UX.md §4). */
     val history: List<String> = emptyList(),
+    /** Где ищем: на сервере или только среди скачанных треков. */
+    val source: SearchSource = SearchSource.SERVER,
 )
+
+/** Источник результатов поиска. */
+enum class SearchSource {
+    SERVER,
+    LOCAL,
+}
 
 /** Результат поиска. */
 sealed interface SearchResult {
@@ -77,14 +88,25 @@ constructor(
     private val playerController: PlayerController,
     private val historyStore: SearchHistoryStore,
     private val coverArtResolver: CoverArtResolver,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var cachedTracks: List<PlaybackTrack> = emptyList()
 
     init {
         _state.update { it.copy(history = historyStore.getHistory()) }
+        viewModelScope.launch {
+            musicCache.cachedTracks().collectLatest { cachedTracks = it }
+        }
+    }
+
+    /** Переключить источник и сразу переискать, если есть запрос. */
+    fun onSourceChange(source: SearchSource) {
+        _state.update { it.copy(source = source, result = null, error = null) }
+        if (_state.value.query.isNotBlank()) search()
     }
 
     /** Обновить текст в поле поиска. */
@@ -120,6 +142,11 @@ constructor(
         val query = current.query.trim()
 
         _state.update { it.copy(loading = true, error = null, result = null) }
+
+        if (current.source == SearchSource.LOCAL) {
+            searchLocal(query)
+            return
+        }
 
         Log.d(TAG, "Поиск: запрос «$query»")
 
@@ -200,6 +227,27 @@ constructor(
                     }
                 }
             }
+    }
+
+    /** Поиск только по скачанным трекам — без сети и без запроса к серверу. */
+    private fun searchLocal(query: String) {
+        val songs =
+            cachedTracks
+                .filter { LocalSearch.matches(it, query) }
+                .map(LocalSearch::toSong)
+        historyStore.add(query)
+        _state.update {
+            it.copy(
+                loading = false,
+                result =
+                if (songs.isEmpty()) {
+                    SearchResult.Empty
+                } else {
+                    SearchResult.Success(emptyList(), emptyList(), songs)
+                },
+                history = historyStore.getHistory(),
+            )
+        }
     }
 
     /** Сбросить результат поиска. */

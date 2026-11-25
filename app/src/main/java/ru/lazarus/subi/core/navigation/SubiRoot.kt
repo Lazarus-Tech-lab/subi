@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
@@ -172,6 +173,7 @@ fun SubiRoot() {
         // Проверка сервера при входе (docs/UX.md §6.2)
         if (serverStatus.available == false) {
             ServerStatusBanner(
+                checking = serverStatus.checking,
                 onRetry = serverStatusViewModel::check,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -274,6 +276,7 @@ fun SubiRoot() {
 /** Баннер «Сервер недоступен» под статус-баром (docs/UX.md §6.2). */
 @Composable
 private fun ServerStatusBanner(
+    checking: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -291,13 +294,17 @@ private fun ServerStatusBanner(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Сервер недоступен",
+                text = stringResource(if (checking) R.string.server_checking else R.string.server_unavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRetry) {
-                Text("Повторить", color = MaterialTheme.colorScheme.onErrorContainer)
+            TextButton(
+                onClick = onRetry,
+                enabled = !checking,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }

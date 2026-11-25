@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,10 +78,14 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
         }
     }
 
+    val cardLabel = stringResource(R.string.wave_title)
     Card(
         // Тап по любой части карточки (кроме списков) — старт/пауза волны
         onClick = viewModel::toggle,
-        modifier = Modifier.fillMaxWidth().height(216.dp),
+        modifier =
+        Modifier.fillMaxWidth().height(216.dp).semantics {
+            contentDescription = cardLabel
+        },
         colors =
         CardDefaults.cardColors(
             containerColor = scheme.primaryContainer,
@@ -228,7 +234,12 @@ private fun <T> WaveDropdown(
                     },
                     leadingIcon = {
                         if (value == selected) {
-                            Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.size(24.dp))
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
                         }
                     },
                 )

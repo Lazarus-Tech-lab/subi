@@ -263,7 +263,7 @@ fun HomeScreen(
                                             }
                                         },
                                         enabled = index > 0,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(
                                             Icons.Filled.ArrowDropUp,
@@ -279,7 +279,7 @@ fun HomeScreen(
                                             }
                                         },
                                         enabled = index < sectionSettings.lastIndex,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(
                                             Icons.Filled.ArrowDropDown,

@@ -13,6 +13,7 @@ UX — по образцу [Wavio](https://github.com/Joel-Mercier/wavio), UI �
 | [docs/UI.md](docs/UI.md) | Material 3: тема, компоненты, размеры |
 | [docs/subsonic-api.md](docs/subsonic-api.md) | Интеграция с Subsonic/OpenSubsonic API |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Техническая архитектура |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | История изменений |
 
 ## Стек
 

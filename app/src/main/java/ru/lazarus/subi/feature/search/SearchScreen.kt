@@ -6,8 +6,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,71 +117,88 @@ fun SearchScreen(
             )
         },
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentAlignment = Alignment.Center,
         ) {
-            val currentError = state.error
-            val currentResult = state.result
+            Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                FilterChip(
+                    selected = state.source == SearchSource.SERVER,
+                    onClick = { viewModel.onSourceChange(SearchSource.SERVER) },
+                    label = { Text(stringResource(R.string.search_source_server)) },
+                )
+                Spacer(Modifier.size(8.dp))
+                FilterChip(
+                    selected = state.source == SearchSource.LOCAL,
+                    onClick = { viewModel.onSourceChange(SearchSource.LOCAL) },
+                    label = { Text(stringResource(R.string.search_source_local)) },
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                val currentError = state.error
+                val currentResult = state.result
 
-            when {
-                state.loading -> {
-                    CircularProgressIndicator()
-                }
+                when {
+                    state.loading -> {
+                        CircularProgressIndicator()
+                    }
 
-                currentError != null -> {
-                    SearchErrorView(
-                        error = currentError,
-                        onRetry = { viewModel.search() },
-                    )
-                }
-
-                currentResult is SearchResult.Empty -> {
-                    // Поиск завершился, но ничего не найдено
-                    SearchNoResultsView()
-                }
-
-                currentResult != null -> {
-                    val result = currentResult
-                    SearchResultsView(
-                        result = result,
-                        onAlbumClick = onAlbumClick,
-                        onArtistClick = onArtistClick,
-                        onSongClick = onSongClick,
-                        getCoverArt = viewModel::coverArtModel,
-                        onAlbumLongClick = { album ->
-                            albumActions = AlbumActionTarget(
-                                id = album.id,
-                                title = album.name,
-                                starred = album.starred != null,
-                            )
-                        },
-                    )
-                }
-
-                state.query.isBlank() -> {
-                    if (state.history.isNotEmpty()) {
-                        SearchHistoryView(
-                            history = state.history,
-                            onSelect = viewModel::applyHistory,
-                            onRemove = viewModel::removeHistory,
-                            onClear = viewModel::clearHistory,
+                    currentError != null -> {
+                        SearchErrorView(
+                            error = currentError,
+                            onRetry = { viewModel.search() },
                         )
-                    } else {
+                    }
+
+                    currentResult is SearchResult.Empty -> {
+                        // Поиск завершился, но ничего не найдено
+                        SearchNoResultsView()
+                    }
+
+                    currentResult != null -> {
+                        val result = currentResult
+                        SearchResultsView(
+                            result = result,
+                            onAlbumClick = onAlbumClick,
+                            onArtistClick = onArtistClick,
+                            onSongClick = onSongClick,
+                            getCoverArt = viewModel::coverArtModel,
+                            onAlbumLongClick = { album ->
+                                albumActions = AlbumActionTarget(
+                                    id = album.id,
+                                    title = album.name,
+                                    starred = album.starred != null,
+                                )
+                            },
+                        )
+                    }
+
+                    state.query.isBlank() -> {
+                        if (state.history.isNotEmpty()) {
+                            SearchHistoryView(
+                                history = state.history,
+                                onSelect = viewModel::applyHistory,
+                                onRemove = viewModel::removeHistory,
+                                onClear = viewModel::clearHistory,
+                            )
+                        } else {
+                            SearchEmptyView()
+                        }
+                    }
+
+                    else -> {
+                        // Запрос введён, но debounce ещё не сработал
                         SearchEmptyView()
                     }
                 }
 
-                else -> {
-                    // Запрос введён, но debounce ещё не сработал
-                    SearchEmptyView()
+                albumActions?.let { target ->
+                    AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
                 }
-            }
-
-            albumActions?.let { target ->
-                AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
             }
         }
     }
@@ -495,12 +515,15 @@ private fun SearchHistoryView(
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "История поиска",
+                text = stringResource(R.string.search_history_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            androidx.compose.material3.TextButton(onClick = onClear) {
-                Text("Очистить")
+            androidx.compose.material3.TextButton(
+                onClick = onClear,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.search_history_clear_all))
             }
         }
         LazyColumn {
@@ -509,6 +532,7 @@ private fun SearchHistoryView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelect(query) }
+                        .heightIn(min = 48.dp)
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -528,7 +552,7 @@ private fun SearchHistoryView(
                     IconButton(onClick = { onRemove(query) }) {
                         Icon(
                             Icons.Default.Clear,
-                            contentDescription = "Удалить из истории",
+                            contentDescription = stringResource(R.string.remove_from_history),
                             modifier = Modifier.size(18.dp),
                         )
                     }

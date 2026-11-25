@@ -54,8 +54,12 @@
     <string name="search_empty">Начните вводить для поиска</string>
     <string name="search_no_results">По вашему запросу ничего не нашлось</string>
     <string name="retry">Повторить</string>
+    <string name="server_unavailable">Сервер недоступен</string>
+    <string name="server_checking">Проверка соединения…</string>
 
     <!-- История поиска -->
+    <string name="search_source_server">Сервер</string>
+    <string name="search_source_local">Скачанные</string>
     <string name="search_history_title">История поиска</string>
     <string name="search_history_clear_all">Очистить историю</string>
     <string name="remove_from_history">Удалить из истории</string>
