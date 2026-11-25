@@ -131,28 +131,8 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
                         )
                     }
                 }
-                val subtitle =
-                    when {
-                        state.loading -> stringResource(R.string.wave_loading)
-
-                        state.error != null -> state.error
-
-                        isWaveQueue && !isPlaying ->
-                            stringResource(
-                                R.string.wave_paused,
-                                stringResource(state.selectedPreset.labelRes),
-                            )
-
-                        isPlaying ->
-                            stringResource(
-                                R.string.wave_now_playing,
-                                stringResource(state.selectedPreset.labelRes),
-                            )
-
-                        else -> stringResource(R.string.wave_choose)
-                    }
                 Text(
-                    text = subtitle ?: "",
+                    text = waveSubtitle(state, isPlaying, isWaveQueue) ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
@@ -191,7 +171,26 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
     }
 }
 
-/** Кнопка с M3 `DropdownMenu`; выбор сразу запускает волну. */
+/** Подпись под заголовком: ошибка / загрузка / реально играющая волна. */
+@Composable
+private fun waveSubtitle(
+    state: MyWaveUiState,
+    isPlaying: Boolean,
+    isWaveQueue: Boolean,
+): String? {
+    // Показываем пресет реально играющей очереди: пользователь мог выбрать
+    // другой, но ещё не нажал ▶
+    val presetLabel = stringResource((state.activePreset ?: state.selectedPreset).labelRes)
+    return when {
+        state.loading -> stringResource(R.string.wave_loading)
+        state.error != null -> state.error
+        isWaveQueue && !isPlaying -> stringResource(R.string.wave_paused, presetLabel)
+        isPlaying -> stringResource(R.string.wave_now_playing, presetLabel)
+        else -> stringResource(R.string.wave_choose)
+    }
+}
+
+/** Кнопка с M3 `DropdownMenu`; выбор только настраивает волну. */
 @Composable
 private fun <T> WaveDropdown(
     label: String,

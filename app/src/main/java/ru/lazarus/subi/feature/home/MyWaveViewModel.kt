@@ -30,6 +30,8 @@ data class MyWaveUiState(
     val genres: List<String> = emptyList(),
     val selectedGenre: String? = null,
     val selectedPreset: WavePreset = WavePreset.FAVORITES,
+    /** Пресет очереди, которая реально играет (может отличаться от выбранного). */
+    val activePreset: WavePreset? = null,
     val error: String? = null,
 )
 
@@ -118,16 +120,14 @@ constructor(
         play()
     }
 
-    /** Выбрать пресет и сразу начать воспроизведение. */
+    /** Выбрать пресет — только настройка; запуск по кнопке или тапу по карточке. */
     fun selectPreset(preset: WavePreset) {
         _state.update { it.copy(selectedPreset = preset) }
-        play()
     }
 
-    /** Выбрать жанр (null — все) и сразу пересобрать волну. */
+    /** Выбрать жанр (null — все) — только настройка, без перезапуска плеера. */
     fun selectGenre(genre: String?) {
         _state.update { it.copy(selectedGenre = genre) }
-        play()
     }
 
     private fun play() {
@@ -149,7 +149,7 @@ constructor(
                 }
                 waveQueueIds = queue.map { it.id }
                 playerController.play(queue)
-                _state.update { it.copy(loading = false) }
+                _state.update { it.copy(loading = false, activePreset = current.selectedPreset) }
             }
     }
 
