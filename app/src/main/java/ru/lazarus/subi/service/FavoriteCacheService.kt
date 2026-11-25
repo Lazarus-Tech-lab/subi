@@ -22,6 +22,7 @@ import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -61,9 +62,15 @@ class FavoriteCacheService : Service() {
         if (intent?.action == ACTION_CANCEL) {
             cancelled = true
             synchronized(queue) { queue.clear() }
+            retryQueue = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
+        }
+
+        // Кнопка «Повторить» в уведомлении: доскачать неудавшиеся треки
+        if (intent?.action == ACTION_RETRY && retryQueue != null) {
+            synchronized(queue) { queue.addLast(Request(retryFailed = true)) }
         }
 
         // Повторный startForegroundService на работающем сервисе: подтверждаем
@@ -79,7 +86,7 @@ class FavoriteCacheService : Service() {
      */
     private fun ensureForeground() {
         val notification = currentNotification
-            ?: buildNotification("Кэширование избранного", 0, 0).also { currentNotification = it }
+            ?: buildNotification("Кэширование избранного", 0, 0, 0, 0).also { currentNotification = it }
         startForeground(NOTIFICATION_ID, notification)
     }
 
@@ -103,6 +110,8 @@ class FavoriteCacheService : Service() {
                                 cacheCollection(request.playlistId, isAlbum = false)
 
                             request.favoriteAlbums -> cacheFavoriteAlbums()
+
+                            request.retryFailed -> retryFailedTracks()
 
                             else -> cacheFavorites()
                         }
@@ -140,11 +149,19 @@ class FavoriteCacheService : Service() {
     /** Последняя сводка, чтобы показать её, если новый запрос пришёл во время паузы. */
     private var lastSummary: String = "Готово"
 
-    /** Результат задачи: текст сводки и число скачанных/неудачных треков. */
+    /** Результат задачи: текст сводки, счётчики и объём в байтах. */
     private data class WorkResult(
         val text: String,
         val downloaded: Int = 0,
         val failed: Int = 0,
+        val downloadedBytes: Long = 0,
+        val totalBytes: Long = 0,
+    )
+
+    /** Неудавшиеся треки, чтобы доскачать их по кнопке в уведомлении. */
+    private data class RetryQueue(
+        val tracks: List<ru.lazarus.subi.domain.model.PlaybackTrack>,
+        val collection: DownloadedCollection,
     )
 
     /** Скачать альбом или плейлист целиком (контекстное меню). */
@@ -153,51 +170,106 @@ class FavoriteCacheService : Service() {
         val tracks: List<ru.lazarus.subi.domain.model.PlaybackTrack>
         val name: String
         val coverArt: String?
+        var metadataSaved = false
         if (isAlbum) {
             val album = client.getAlbum(id)
             // Сохраняем шапку и список треков отдельной таблицей — иначе
             // скачанный альбом нельзя открыть без сети
-            musicCache.saveAlbum(album)
+            metadataSaved = musicCache.saveAlbum(album)
             tracks = album.song.map { it.toPlaybackTrack() }
             name = album.name
             coverArt = album.coverArt
         } else {
             val playlist = client.getPlaylist(id)
             // Как у альбомов: сохраняем данные плейлиста, чтобы открыть без сети
-            musicCache.savePlaylist(playlist)
+            metadataSaved = musicCache.savePlaylist(playlist)
             tracks = playlist.entry.map { it.toPlaybackTrack() }
             name = playlist.name
             coverArt = playlist.coverArt
         }
 
+        val collection = DownloadedCollection(id, name, coverArt, tracks.size, isAlbum)
         val pending = tracks.filterNot { musicCache.isCached(it.id) }
-        if (pending.isEmpty()) {
-            musicCache.markCollection(
-                DownloadedCollection(id, name, coverArt, tracks.size, isAlbum),
-            )
-            lastSummary = "Уже скачано: $name"
-            return WorkResult(lastSummary)
-        }
-        var failedCount = 0
+        val totalBytes = tracks.sumOf { it.sizeBytes ?: 0L }
+        val pendingIds = pending.map { it.id }.toSet()
+        var doneBytes = tracks.filterNot { it.id in pendingIds }.sumOf { it.sizeBytes ?: 0L }
+        val failedTracks = mutableListOf<ru.lazarus.subi.domain.model.PlaybackTrack>()
+        retryQueue = null
+
         pending.forEachIndexed { index, track ->
             if (cancelled) return WorkResult(lastSummary)
-            updateNotification(index + 1, pending.size, track.title)
+            updateNotification(index + 1, pending.size, track.title, doneBytes, totalBytes)
             runCatching { musicCache.download(track) }
+                .onSuccess { doneBytes += track.sizeBytes ?: 0L }
                 .onFailure {
-                    failedCount++
+                    failedTracks += track
                     android.util.Log.w(TAG, "Трек ${track.title}: ${it.message}")
                 }
         }
         if (cancelled) return WorkResult(lastSummary)
-        musicCache.markCollection(
-            DownloadedCollection(id, name, coverArt, tracks.size, isAlbum),
-        )
-        lastSummary = if (failedCount == 0) {
-            "Готово: загружено ${pending.size} треков — $name"
-        } else {
-            "Скачано ${pending.size - failedCount} из ${pending.size} треков — $name"
+
+        // В реестр попадает только коллекция, которую реально можно открыть
+        // без сети: метаданные сохранены и хотя бы часть треков скачана
+        if (metadataSaved && failedTracks.size < pending.size) {
+            musicCache.markCollection(collection)
         }
-        return WorkResult(lastSummary, downloaded = pending.size - failedCount, failed = failedCount)
+        retryQueue = failedTracks.takeIf { it.isNotEmpty() }?.let { RetryQueue(it, collection) }
+
+        val failed = failedTracks.size
+        lastSummary =
+            when {
+                !metadataSaved -> "Не удалось сохранить данные: $name — повторите"
+                failed == 0 -> "Готово: ${formatBytes(doneBytes)} — $name"
+                else -> "Скачано ${pending.size - failed} из ${pending.size} треков — $name"
+            }
+        return WorkResult(
+            lastSummary,
+            downloaded = pending.size - failed,
+            failed = failed,
+            downloadedBytes = doneBytes,
+            totalBytes = totalBytes,
+        )
+    }
+
+    /** Доскачать треки, которые не удались в прошлый раз. */
+    @Suppress("ReturnCount")
+    private suspend fun retryFailedTracks(): WorkResult {
+        val retry = retryQueue ?: return WorkResult("Нечего повторять")
+        val pending = retry.tracks.filterNot { musicCache.isCached(it.id) }
+        if (pending.isEmpty()) {
+            musicCache.markCollection(retry.collection)
+            retryQueue = null
+            return WorkResult("Все треки уже скачаны")
+        }
+        val totalBytes = pending.sumOf { it.sizeBytes ?: 0L }
+        var doneBytes = 0L
+        val stillFailed = mutableListOf<ru.lazarus.subi.domain.model.PlaybackTrack>()
+        pending.forEachIndexed { index, track ->
+            if (cancelled) return WorkResult(lastSummary)
+            updateNotification(index + 1, pending.size, track.title, doneBytes, totalBytes)
+            runCatching { musicCache.download(track) }
+                .onSuccess { doneBytes += track.sizeBytes ?: 0L }
+                .onFailure {
+                    stillFailed += track
+                    android.util.Log.w(TAG, "Повтор ${track.title}: ${it.message}")
+                }
+        }
+        if (cancelled) return WorkResult(lastSummary)
+        retryQueue = stillFailed.takeIf { it.isNotEmpty() }?.let { RetryQueue(it, retry.collection) }
+        if (retryQueue == null) musicCache.markCollection(retry.collection)
+        lastSummary =
+            if (stillFailed.isEmpty()) {
+                "Готово: ${formatBytes(doneBytes)} — ${retry.collection.name}"
+            } else {
+                "Не удалось: ${stillFailed.size} треков — ${retry.collection.name}"
+            }
+        return WorkResult(
+            lastSummary,
+            downloaded = pending.size - stillFailed.size,
+            failed = stillFailed.size,
+            downloadedBytes = doneBytes,
+            totalBytes = totalBytes,
+        )
     }
 
     private suspend fun cacheFavorites(): WorkResult {
@@ -215,11 +287,14 @@ class FavoriteCacheService : Service() {
             return WorkResult(lastSummary)
         }
 
+        val totalBytes = pending.sumOf { it.size ?: 0L }
+        var doneBytes = 0L
         var failedCount = 0
         pending.forEachIndexed { index, song ->
             if (cancelled) return WorkResult(lastSummary)
-            updateNotification(index + 1, pending.size, song.title)
+            updateNotification(index + 1, pending.size, song.title, doneBytes, totalBytes)
             runCatching { musicCache.download(song.toPlaybackTrack()) }
+                .onSuccess { doneBytes += song.size ?: 0L }
                 .onFailure {
                     failedCount++
                     android.util.Log.w(TAG, "Трек ${song.title}: ${it.message}")
@@ -227,11 +302,17 @@ class FavoriteCacheService : Service() {
         }
 
         lastSummary = if (failedCount == 0) {
-            "Готово: загружено ${pending.size} треков"
+            "Готово: ${formatBytes(doneBytes)}"
         } else {
             "Скачано ${pending.size - failedCount} из ${pending.size} треков"
         }
-        return WorkResult(lastSummary, downloaded = pending.size - failedCount, failed = failedCount)
+        return WorkResult(
+            lastSummary,
+            downloaded = pending.size - failedCount,
+            failed = failedCount,
+            downloadedBytes = doneBytes,
+            totalBytes = totalBytes,
+        )
     }
 
     /**
@@ -275,17 +356,29 @@ class FavoriteCacheService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun buildNotification(title: String, done: Int, total: Int): Notification {
+    private fun buildNotification(
+        title: String,
+        done: Int,
+        total: Int,
+        doneBytes: Long,
+        totalBytes: Long,
+    ): Notification {
         val cancel = PendingIntent.getService(
             this,
             0,
             Intent(this, FavoriteCacheService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val volume =
+            if (totalBytes > 0) {
+                " • ${formatBytes(doneBytes)} / ${formatBytes(totalBytes)}"
+            } else {
+                ""
+            }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(if (total > 0) "$done из $total треков" else "Подготовка…")
+            .setContentText(if (total > 0) "$done из $total треков$volume" else "Подготовка…")
             .setProgress(total, done, total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -293,8 +386,14 @@ class FavoriteCacheService : Service() {
             .build()
     }
 
-    private fun updateNotification(done: Int, total: Int, currentTitle: String) {
-        val notification = buildNotification("Кэширование: $currentTitle", done, total)
+    private fun updateNotification(
+        done: Int,
+        total: Int,
+        currentTitle: String,
+        doneBytes: Long,
+        totalBytes: Long,
+    ) {
+        val notification = buildNotification("Кэширование: $currentTitle", done, total, doneBytes, totalBytes)
         currentNotification = notification
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
     }
@@ -302,12 +401,21 @@ class FavoriteCacheService : Service() {
     /** Итоговое уведомление (успех / частичный успех / ошибка). */
     private fun notifyFinal(text: String) {
         if (cancelled) return
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Кэш избранного")
             .setContentText(text)
             .setOngoing(false)
-            .build()
+        if (retryQueue != null) {
+            val retry = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, FavoriteCacheService::class.java).setAction(ACTION_RETRY),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(android.R.drawable.ic_popup_sync, "Повторить", retry)
+        }
+        val notification = builder.build()
         currentNotification = notification
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
         stopForeground(STOP_FOREGROUND_DETACH)
@@ -340,11 +448,17 @@ class FavoriteCacheService : Service() {
         private const val CHANNEL_ID = "music_cache"
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_CANCEL = "ru.lazarus.subi.action.CANCEL_CACHE"
+        private const val ACTION_RETRY = "ru.lazarus.subi.action.RETRY_CACHE"
+
+        /** Неудавшиеся треки последней загрузки — живут между уведомлениями. */
+        @Volatile
+        private var retryQueue: RetryQueue? = null
 
         private data class Request(
             val albumId: String? = null,
             val playlistId: String? = null,
             val favoriteAlbums: Boolean = false,
+            val retryFailed: Boolean = false,
             /**
              * Фоновая сверка без участия пользователя: если скачивать нечего,
              * итоговое уведомление «кэш уже есть» не показываем.
@@ -379,6 +493,12 @@ class FavoriteCacheService : Service() {
             } else {
                 context.startService(intent)
             }
+        }
+
+        private fun formatBytes(bytes: Long): String = when {
+            bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f МБ", bytes / (1024f * 1024f))
+            bytes >= 1024L -> String.format(Locale.US, "%.0f КБ", bytes / 1024f)
+            else -> "$bytes Б"
         }
     }
 }

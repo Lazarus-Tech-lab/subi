@@ -228,13 +228,14 @@ constructor(
 
     override suspend fun removeCollection(id: String) = collectionsDao.delete(id)
 
-    override suspend fun saveAlbum(album: AlbumWithSongs) = withContext(Dispatchers.IO) {
+    override suspend fun saveAlbum(album: AlbumWithSongs): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             albumDao.insert(CachedAlbumEntity(id = album.id, json = json.encodeToString(album)))
-        }.onFailure { error ->
+            true
+        }.getOrElse { error ->
             android.util.Log.w("SubiCache", "Не удалось кэшировать альбом ${album.id}: ${error.message}")
+            false
         }
-        Unit
     }
 
     override suspend fun cachedAlbum(id: String): AlbumWithSongs? = withContext(Dispatchers.IO) {
@@ -255,13 +256,14 @@ constructor(
         }
     }
 
-    override suspend fun savePlaylist(playlist: PlaylistWithSongs) = withContext(Dispatchers.IO) {
+    override suspend fun savePlaylist(playlist: PlaylistWithSongs): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             playlistDao.insert(CachedPlaylistEntity(id = playlist.id, json = json.encodeToString(playlist)))
-        }.onFailure { error ->
+            true
+        }.getOrElse { error ->
             android.util.Log.w("SubiCache", "Не удалось кэшировать плейлист ${playlist.id}: ${error.message}")
+            false
         }
-        Unit
     }
 
     override suspend fun cachedPlaylist(id: String): PlaylistWithSongs? = withContext(Dispatchers.IO) {
@@ -353,6 +355,7 @@ constructor(
         coverArt = coverArt,
         durationSec = durationSec,
         starred = starred,
+        sizeBytes = sizeBytes,
     )
 
     private companion object {

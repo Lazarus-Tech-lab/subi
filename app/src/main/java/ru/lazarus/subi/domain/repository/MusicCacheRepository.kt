@@ -42,8 +42,8 @@ interface MusicCacheRepository {
     /** Удалить коллекцию из реестра. */
     suspend fun removeCollection(id: String)
 
-    /** Сохранить полные данные альбома (шапка + треки) для офлайн-открытия. */
-    suspend fun saveAlbum(album: AlbumWithSongs)
+    /** Сохранить полные данные альбома (шапка + треки); false — не удалось. */
+    suspend fun saveAlbum(album: AlbumWithSongs): Boolean
 
     /** Альбом из локального кэша или null. */
     suspend fun cachedAlbum(id: String): AlbumWithSongs?
@@ -54,8 +54,8 @@ interface MusicCacheRepository {
      */
     suspend fun offlineAlbum(id: String): AlbumWithSongs?
 
-    /** Сохранить полные данные плейлиста (шапка + треки) для офлайн-открытия. */
-    suspend fun savePlaylist(playlist: PlaylistWithSongs)
+    /** Сохранить полные данные плейлиста (шапка + треки); false — не удалось. */
+    suspend fun savePlaylist(playlist: PlaylistWithSongs): Boolean
 
     /** Плейлист из локального кэша или null. */
     suspend fun cachedPlaylist(id: String): PlaylistWithSongs?

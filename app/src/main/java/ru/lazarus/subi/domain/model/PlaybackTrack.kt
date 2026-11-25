@@ -25,6 +25,8 @@ data class PlaybackTrack(
     val starred: Boolean = false,
     /** Формат аудио из Subsonic (`suffix`/`contentType`): MP3, OPUS, FLAC… */
     val format: String? = null,
+    /** Размер файла с сервера — для прогресса скачивания в байтах. */
+    val sizeBytes: Long? = null,
 ) {
     val durationFormatted: String?
         get() = durationSec?.let { formatDuration(it) }
@@ -41,6 +43,7 @@ fun Song.toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
     durationSec = duration,
     starred = starred != null,
     format = audioFormat(suffix, contentType),
+    sizeBytes = size,
 )
 
 /** Привести `suffix`/`contentType` Subsonic к короткой подписи формата. */
@@ -70,6 +73,7 @@ fun Child.toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
     durationSec = duration,
     starred = starred != null,
     format = audioFormat(suffix, contentType),
+    sizeBytes = size,
 )
 
 /** Трек каталога → модель плеера. */
