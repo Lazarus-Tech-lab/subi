@@ -157,6 +157,8 @@
     <string name="wave_choose">Выберите волну</string>
     <string name="wave_now_playing">Играет: %1$s</string>
     <string name="wave_paused">Пауза: %1$s</string>
+    <string name="wave_restart">Перезапустить волну</string>
+    <string name="wave_settings_changed">Настройки изменены — перезапустите волну</string>
     <string name="wave_offline">Офлайн — только избранное</string>
 
     <!-- Плейлисты: создание, редактирование, офлайн (docs/UX.md §3.3) -->

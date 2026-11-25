@@ -32,6 +32,7 @@ data class MyWaveUiState(
     val selectedPreset: WavePreset = WavePreset.FAVORITES,
     /** Пресет очереди, которая реально играет (может отличаться от выбранного). */
     val activePreset: WavePreset? = null,
+    val activeGenre: String? = null,
     val error: String? = null,
 )
 
@@ -109,15 +110,16 @@ constructor(
      * Если сейчас играет другая музыка — её не трогаем, строим свою очередь.
      */
     fun toggle() {
-        if (playing.value) {
-            playerController.pause()
-            return
+        when {
+            // Настройки изменились во время игры — перезапускаем волну с ними
+            hasPendingChanges(_state.value) -> play()
+
+            playing.value -> playerController.pause()
+
+            isOurQueue(playerController.state.value.items) -> playerController.togglePlayPause()
+
+            else -> play()
         }
-        if (isOurQueue(playerController.state.value.items)) {
-            playerController.togglePlayPause()
-            return
-        }
-        play()
     }
 
     /** Выбрать пресет — только настройка; запуск по кнопке или тапу по карточке. */
@@ -149,7 +151,13 @@ constructor(
                 }
                 waveQueueIds = queue.map { it.id }
                 playerController.play(queue)
-                _state.update { it.copy(loading = false, activePreset = current.selectedPreset) }
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        activePreset = current.selectedPreset,
+                        activeGenre = current.selectedGenre,
+                    )
+                }
             }
     }
 

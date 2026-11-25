@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +67,7 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playing.collectAsStateWithLifecycle()
     val isWaveQueue by viewModel.isWaveQueue.collectAsStateWithLifecycle()
+    val settingsChanged = hasPendingChanges(state)
     val scheme = MaterialTheme.colorScheme
     val blobColors = remember(scheme.primary, scheme.secondary, scheme.tertiary) {
         listOf(scheme.primary, scheme.secondary, scheme.tertiary)
@@ -131,15 +133,31 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
                     Spacer(Modifier.width(4.dp))
                     IconButton(onClick = viewModel::toggle) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            imageVector =
+                            when {
+                                settingsChanged -> Icons.Filled.RestartAlt
+                                isPlaying -> Icons.Filled.Pause
+                                else -> Icons.Filled.PlayArrow
+                            },
                             contentDescription =
-                            stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                            stringResource(
+                                when {
+                                    settingsChanged -> R.string.wave_restart
+                                    isPlaying -> R.string.player_pause
+                                    else -> R.string.player_play
+                                },
+                            ),
                             modifier = Modifier.size(28.dp),
                         )
                     }
                 }
                 Text(
-                    text = waveSubtitle(state, isPlaying, isWaveQueue) ?: "",
+                    text =
+                    if (settingsChanged) {
+                        stringResource(R.string.wave_settings_changed)
+                    } else {
+                        waveSubtitle(state, isPlaying, isWaveQueue) ?: ""
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
