@@ -8,16 +8,19 @@
 
 ### 1.1. Цвета
 
-- **Dynamic color (Android 12+)** — палитра из обоев системой; на Android
-  ≤ 11 и при выключенном dynamic color — **стандартная палитра Material 3**
-  (baseline M3 color scheme из коробки, без кастомных палитр).
-- Свои фирменные/акцентные цвета **не используем** — только то, что даёт
-  Material 3 (dynamic color либо baseline).
+- **Палитра** — настройка в разделе «Тема»: **Material** (по умолчанию) или
+  **Gruvbox** — классическая тёплая палитра [morhetz/gruvbox](https://github.com/morhetz/gruvbox)
+  в тёмной (`#282828` / `#ebdbb2`) и светлой (`#fbf1c7`) вариациях;
+  схемы заданы ролями M3 в `core/theme/Color.kt`.
+- **Dynamic color (Android 12+)** — палитра из обоев системой; применяется
+  только к палитре Material. На Android ≤ 11 и при выключенном dynamic
+  color — **стандартная палитра Material 3** (baseline M3 color scheme).
+- Палитры задаются только ролями M3 (`primary`, `surface`…) — цвета
+  «вручную» в экранах не задаются; все M3-роли используются:
+  `primary`, `onPrimary`, `primaryContainer`, `secondary`, `surface`,
+  `surfaceContainer*`, `outline`, `error` и т.д.
 - **Тёмная тема — по умолчанию**; настройка: `Системная / Светлая / Тёмная`
   (по умолчанию «Тёмная»).
-- Используются все M3-роли: `primary`, `onPrimary`, `primaryContainer`,
-  `secondary`, `surface`, `surfaceContainer*`, `outline`, `error` и т.д.
-  Цвета «вручную» в экранах не задаются — только роли.
 
 ### 1.2. Типографика
 

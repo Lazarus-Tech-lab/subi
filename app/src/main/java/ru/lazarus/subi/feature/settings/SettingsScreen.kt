@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.lazarus.subi.core.theme.PaletteMode
+import ru.lazarus.subi.data.prefs.AppSettings
 import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.ThemeMode
 
@@ -75,24 +77,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            SectionTitle("Тема")
-            ThemeMode.entries.forEach { mode ->
-                RadioRow(
-                    text = when (mode) {
-                        ThemeMode.SYSTEM -> "Как в системе"
-                        ThemeMode.LIGHT -> "Светлая"
-                        ThemeMode.DARK -> "Тёмная"
-                    },
-                    selected = settings.themeMode == mode,
-                    onClick = { viewModel.setTheme(mode) },
-                )
-            }
-            SwitchRow(
-                text = "Цвета из обоев (Android 12+)",
-                checked = settings.dynamicColor,
-                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onCheckedChange = viewModel::setDynamicColor,
-            )
+            ThemeSection(settings = settings, viewModel = viewModel)
 
             Spacer(Modifier.height(16.dp))
             SectionTitle("Хранилище кэша")
@@ -181,6 +166,46 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+/** Секция «Тема» настроек: режим темы, палитра, dynamic color. */
+@Composable
+private fun ThemeSection(
+    settings: AppSettings,
+    viewModel: SettingsViewModel,
+) {
+    SectionTitle("Тема")
+    ThemeMode.entries.forEach { mode ->
+        RadioRow(
+            text = when (mode) {
+                ThemeMode.SYSTEM -> "Как в системе"
+                ThemeMode.LIGHT -> "Светлая"
+                ThemeMode.DARK -> "Тёмная"
+            },
+            selected = settings.themeMode == mode,
+            onClick = { viewModel.setTheme(mode) },
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    SectionTitle("Палитра")
+    PaletteMode.entries.forEach { palette ->
+        RadioRow(
+            text = when (palette) {
+                PaletteMode.MATERIAL -> "Material"
+                PaletteMode.GRUVBOX -> "Gruvbox"
+            },
+            selected = settings.palette == palette,
+            onClick = { viewModel.setPalette(palette) },
+        )
+    }
+    SwitchRow(
+        text = "Цвета из обоев (Android 12+)",
+        checked = settings.dynamicColor,
+        // Dynamic color подменяет палитру Material; для Gruvbox она не применяется
+        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            settings.palette == PaletteMode.MATERIAL,
+        onCheckedChange = viewModel::setDynamicColor,
+    )
 }
 
 @Composable

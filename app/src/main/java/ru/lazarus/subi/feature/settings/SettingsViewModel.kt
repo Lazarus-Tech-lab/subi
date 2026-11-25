@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.lazarus.subi.core.theme.PaletteMode
 import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.AppSettings
 import ru.lazarus.subi.data.prefs.CacheLocation
@@ -52,6 +53,8 @@ constructor(
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsStore.setThemeMode(mode) }
 
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsStore.setDynamicColor(enabled) }
+
+    fun setPalette(mode: PaletteMode) = viewModelScope.launch { settingsStore.setPalette(mode) }
 
     fun setAutoCacheFavorites(enabled: Boolean) = viewModelScope.launch {
         settingsStore.setAutoCacheFavorites(enabled)

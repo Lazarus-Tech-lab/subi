@@ -35,7 +35,11 @@ class MainActivity : ComponentActivity() {
             // Иконки статус-бара должны соответствовать нашей теме, а не системной
             StatusBarIcons(darkTheme = darkTheme)
 
-            SubiTheme(darkTheme = darkTheme, dynamicColor = settings.dynamicColor) {
+            SubiTheme(
+                darkTheme = darkTheme,
+                dynamicColor = settings.dynamicColor,
+                palette = settings.palette,
+            ) {
                 SubiAppNav()
             }
         }
