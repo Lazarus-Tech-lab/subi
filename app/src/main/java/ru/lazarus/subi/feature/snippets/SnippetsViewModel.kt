@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.repository.CatalogRepository
+import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Child
@@ -80,7 +81,8 @@ class SnippetsViewModel
 @Inject
 constructor(
     @ApplicationContext private val context: Context,
-    private val clientFactory: SubsonicClientFactory,
+    private val catalog: CatalogRepository,
+    private val annotation: MediaAnnotationRepository,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
     private val playerController: PlayerController,
@@ -122,8 +124,7 @@ constructor(
     private fun load() {
         viewModelScope.launch {
             runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                client.getRandomSongs(size = SNIPPET_COUNT).song.map { it.toSnippet() }
+                catalog.getRandomSongs(size = SNIPPET_COUNT).song.map { it.toSnippet() }
             }.onSuccess { tracks ->
                 loadMoreFailed = false
                 _state.update {
@@ -148,12 +149,11 @@ constructor(
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             runCatching {
-                val client = clientFactory.get() ?: error("Нет активной сессии сервера")
                 val existing =
                     _state.value.items
                         .map { it.id }
                         .toSet()
-                val batch = client.getRandomSongs(size = SNIPPET_COUNT).song.map { it.toSnippet() }
+                val batch = catalog.getRandomSongs(size = SNIPPET_COUNT).song.map { it.toSnippet() }
                 batch.filter { it.id !in existing }.ifEmpty { batch }
             }.onSuccess { more ->
                 loadMoreFailed = false
@@ -172,7 +172,7 @@ constructor(
         playJob =
             viewModelScope.launch {
                 val track = _state.value.items.getOrNull(index) ?: return@launch
-                val uri = musicCache.localUri(track.id) ?: clientFactory.streamUrl(track.id) ?: return@launch
+                val uri = musicCache.localUri(track.id) ?: catalog.streamUrl(track.id) ?: return@launch
                 val exo = player ?: return@launch
                 exo.stop()
                 exo.setMediaItem(MediaItem.Builder().setUri(uri).build())
@@ -229,12 +229,11 @@ constructor(
     ) {
         if (track.liked == liked) return
         viewModelScope.launch(Dispatchers.IO) {
-            val client = clientFactory.get() ?: return@launch
             runCatching {
                 if (liked) {
-                    client.star(ids = listOf(track.id))
+                    annotation.star(ids = listOf(track.id))
                 } else {
-                    client.unstar(ids = listOf(track.id))
+                    annotation.unstar(ids = listOf(track.id))
                 }
                 musicCache.setTrackStarred(track.id, liked)
                 _state.update { state ->

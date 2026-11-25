@@ -14,34 +14,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import ru.lazarus.subi.data.session.SessionStore
+import ru.lazarus.subi.domain.model.NavidromeSession
+import ru.lazarus.subi.domain.model.NavidromeUser
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * Сессия Navidrome — клиент, который подключён к серверу (`/api/player`).
- * Navidrome хранит их как «players»: имя клиента, пользователь, IP,
- * время последнего обращения. Это ближайший аналог активных сессий.
- */
-@Serializable
-data class NavidromeSession(
-    val client: String? = null,
-    @SerialName("userName") val userName: String? = null,
-    val ip: String? = null,
-    val lastSeen: String? = null,
-    val userAgent: String? = null,
-) {
-    /** ISO-8601 из ответа → читаемый «2026-11-22 10:15». */
-    val lastSeenText: String
-        get() = lastSeen?.replace('T', ' ')?.take(16).orEmpty()
-}
-
-/** Клиент Navidrome (для списка пользователей в профиле). */
-@Serializable
-data class NavidromeUser(
-    @SerialName("userName") val userName: String = "",
-    val email: String? = null,
-    @SerialName("isAdmin") val admin: Boolean = false,
-)
 
 /**
  * Клиент собственного API Navidrome (не Subsonic).

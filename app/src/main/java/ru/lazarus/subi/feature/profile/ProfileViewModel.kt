@@ -8,12 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.data.navidrome.NavidromeClient
-import ru.lazarus.subi.data.navidrome.NavidromeSession
-import ru.lazarus.subi.data.navidrome.NavidromeUser
-import ru.lazarus.subi.data.session.SessionStore
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.NavidromeSession
 import ru.lazarus.subi.domain.repository.AuthRepository
+import ru.lazarus.subi.domain.repository.ProfileRepository
 import ru.lazarus.subi.subsonic.NowPlayingEntry
 import ru.lazarus.subi.subsonic.User
 import javax.inject.Inject
@@ -51,9 +48,7 @@ data class ProfileUiState(
 class ProfileViewModel
 @Inject
 constructor(
-    private val sessionStore: SessionStore,
-    private val clientFactory: SubsonicClientFactory,
-    private val navidrome: NavidromeClient,
+    private val profileRepository: ProfileRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ProfileUiState())
@@ -68,59 +63,27 @@ constructor(
 
     /** Сессия из локального хранилища + данные аккаунта с сервера. */
     private fun load() {
-        val session = sessionStore.get()
+        val session = profileRepository.sessionInfo()
         _state.update {
             it.copy(
                 loading = false,
-                username = session?.username.orEmpty(),
-                serverUrl = session?.serverUrl.orEmpty(),
-                rememberPassword = session?.rememberPassword ?: false,
+                username = session.username,
+                serverUrl = session.serverUrl,
+                rememberPassword = session.rememberPassword,
             )
         }
         viewModelScope.launch {
-            val stored = sessionStore.get() ?: return@launch
-            val client = clientFactory.get() ?: return@launch
-
-            // Navidrome: свой API — список сессий и управление пользователями.
-            // Успешный логин и есть признак того, что сервер — Navidrome.
-            if (navidrome.login()) {
-                val sessions = runCatching { navidrome.sessions() }
-                val nowPlaying = runCatching { client.getNowPlaying().entry }
-                val users =
-                    runCatching { navidrome.users() }
-                        .getOrDefault(emptyList())
-                        .map { it.toSubsonicUser() }
-                _state.update {
-                    it.copy(
-                        navidrome = true,
-                        isAdmin = navidrome.isAdmin,
-                        sessions = sessions.getOrDefault(emptyList()),
-                        sessionsError = sessions.exceptionOrNull()?.message,
-                        nowPlaying = nowPlaying.getOrDefault(emptyList()),
-                        users = users,
-                    )
-                }
-                return@launch
-            }
-
-            // Обычный Subsonic-сервер
-            val user = runCatching { client.getUser(stored.username) }.getOrNull()
-            val admin = user?.adminRole == true
-            val users =
-                if (admin) {
-                    runCatching { client.getUsers().user }.getOrDefault(emptyList())
-                } else {
-                    emptyList()
-                }
+            // Нет сессии — шапка уже заполнена, сервер не дёргаем
+            val snapshot = runCatching { profileRepository.load() }.getOrNull() ?: return@launch
             _state.update {
                 it.copy(
-                    navidrome = false,
-                    sessions = emptyList(),
-                    sessionsError = null,
-                    nowPlaying = emptyList(),
-                    isAdmin = admin,
-                    email = user?.email,
-                    users = users,
+                    navidrome = snapshot.navidrome,
+                    isAdmin = snapshot.isAdmin,
+                    sessions = snapshot.sessions,
+                    sessionsError = snapshot.sessionsError,
+                    nowPlaying = snapshot.nowPlaying,
+                    email = snapshot.email,
+                    users = snapshot.users,
                 )
             }
         }
@@ -129,23 +92,7 @@ constructor(
     /** Смена пароля: Navidrome — через Native API, остальные — через Subsonic. */
     fun changePassword(newPassword: String) {
         viewModelScope.launch {
-            val s = _state.value
-            val currentPassword = sessionStore.get()?.password.orEmpty()
-            val result =
-                runCatching {
-                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                    if (s.navidrome) {
-                        navidrome.changePassword(newPassword, currentPassword)
-                    } else {
-                        client.changePassword(s.username, newPassword)
-                    }
-                    // Пароль подписывает запросы — сохраняем новый, иначе
-                    // последующие запросы пойдут со старым
-                    sessionStore.get()?.let { stored ->
-                        sessionStore.save(stored.copy(password = newPassword))
-                    }
-                    navidrome.invalidate()
-                }
+            val result = runCatching { profileRepository.changePassword(newPassword) }
             showMessage(
                 result.fold(
                     onSuccess = { "Пароль изменён" },
@@ -166,25 +113,13 @@ constructor(
         viewModelScope.launch {
             val result =
                 runCatching {
-                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
-                    if (_state.value.navidrome) {
-                        navidrome.createUser(username.trim(), password, email.trim(), admin)
-                    } else {
-                        client.createUser(
+                    val users =
+                        profileRepository.createUser(
                             username = username.trim(),
                             password = password,
                             email = email.trim(),
-                            adminRole = admin,
+                            admin = admin,
                         )
-                    }
-                    val users =
-                        if (_state.value.navidrome) {
-                            runCatching { navidrome.users() }
-                                .getOrDefault(emptyList())
-                                .map { it.toSubsonicUser() }
-                        } else {
-                            runCatching { client.getUsers().user }.getOrDefault(emptyList())
-                        }
                     _state.update { it.copy(users = users) }
                 }
             showMessage(
@@ -199,7 +134,7 @@ constructor(
 
     /** Выход из аккаунта: чистит профиль, навигация вернёт экран входа. */
     fun logout() {
-        navidrome.invalidate()
+        profileRepository.invalidate()
         authRepository.logout()
     }
 
@@ -210,10 +145,3 @@ constructor(
         _state.update { it.copy(message = text, messageError = error) }
     }
 }
-
-/** Navidrome-пользователь → модель, которую уже умеет показывать профиль. */
-private fun NavidromeUser.toSubsonicUser() = User(
-    username = userName,
-    email = email,
-    adminRole = admin,
-)

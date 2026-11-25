@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.CatalogRepository
+import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Album
 import ru.lazarus.subi.subsonic.Child
@@ -35,7 +36,8 @@ data class ArtistUiState(
 @HiltViewModel
 class ArtistViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val clientFactory: SubsonicClientFactory,
+    private val catalog: CatalogRepository,
+    private val annotation: MediaAnnotationRepository,
     private val playerController: PlayerController,
     private val coverArtResolver: CoverArtResolver,
 ) : ViewModel() {
@@ -53,9 +55,7 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             try {
-                val client = clientFactory.get()
-                    ?: error("Сессия не найдена")
-                val artist = client.getArtist(artistId)
+                val artist = catalog.getArtist(artistId)
                 // Основные данные есть — показываем страницу сразу, не дожидаясь
                 // топ-треков и биографии: они необязательные, а на медленных
                 // серверах грузятся секундами (часто через внешние сервисы)
@@ -74,7 +74,7 @@ class ArtistViewModel @Inject constructor(
                 }
                 // Топ-треки: параллельно с биографией, вставляем когда готовы
                 viewModelScope.launch {
-                    val top = runCatching { client.getTopSongs(artist.name, 20).song }
+                    val top = runCatching { catalog.getTopSongs(artist.name, 20).song }
                         .getOrDefault(emptyList())
                     _state.update { it.copy(topSongs = top) }
                     viewModelScope.launch(Dispatchers.IO) {
@@ -84,7 +84,7 @@ class ArtistViewModel @Inject constructor(
                 // Биография — необязательная часть: без агентов Navidrome
                 // возвращает пустую строку, ошибку просто игнорируем
                 viewModelScope.launch {
-                    val bio = runCatching { client.getArtistInfo2(artistId).biography }
+                    val bio = runCatching { catalog.getArtistInfo2(artistId).biography }
                         .onFailure { android.util.Log.w("SubiArtist", "Биография: ${it.message}") }
                         .getOrNull()
                         ?.trim()
@@ -114,9 +114,7 @@ class ArtistViewModel @Inject constructor(
     fun nextRandomArtist(onFound: (String) -> Unit) {
         viewModelScope.launch {
             runCatching {
-                val client = clientFactory.get()
-                    ?: error("Нет активной сессии сервера")
-                val others = client.getArtists().index.flatMap { it.artist }
+                val others = catalog.getArtists().index.flatMap { it.artist }
                     .filter { it.id != artistId }
                 val withCover = others.filter { !it.coverArt.isNullOrBlank() }
                 val next = (withCover.ifEmpty { others }).randomOrNull()
@@ -131,9 +129,9 @@ class ArtistViewModel @Inject constructor(
     fun playAlbum(album: Album) {
         viewModelScope.launch {
             runCatching {
-                clientFactory.get()?.getAlbum(album.id)?.song
-                    ?.map { it.toPlaybackTrack() }
-                    ?.let { playerController.play(it) }
+                catalog.getAlbum(album.id).song
+                    .map { it.toPlaybackTrack() }
+                    .let { playerController.play(it) }
             }
         }
     }
@@ -143,11 +141,10 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch {
             val starred = _state.value.starred
             runCatching {
-                val client = clientFactory.get() ?: error("Нет сессии")
                 if (starred) {
-                    client.unstar(artistIds = listOf(artistId))
+                    annotation.unstar(artistIds = listOf(artistId))
                 } else {
-                    client.star(artistIds = listOf(artistId))
+                    annotation.star(artistIds = listOf(artistId))
                 }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }

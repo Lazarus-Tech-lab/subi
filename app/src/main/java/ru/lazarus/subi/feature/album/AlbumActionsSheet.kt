@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.service.FavoriteCacheService
 import javax.inject.Inject
 
@@ -46,7 +46,7 @@ data class AlbumActionTarget(
 @HiltViewModel
 class AlbumActionsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val clientFactory: SubsonicClientFactory,
+    private val annotation: MediaAnnotationRepository,
 ) : ViewModel() {
 
     private val _busy = MutableStateFlow(false)
@@ -56,11 +56,10 @@ class AlbumActionsViewModel @Inject constructor(
         viewModelScope.launch {
             _busy.value = true
             runCatching {
-                val client = clientFactory.get() ?: error("Нет сессии")
                 if (starred) {
-                    client.unstar(albumIds = listOf(albumId))
+                    annotation.unstar(albumIds = listOf(albumId))
                 } else {
-                    client.star(albumIds = listOf(albumId))
+                    annotation.star(albumIds = listOf(albumId))
                 }
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
             _busy.value = false

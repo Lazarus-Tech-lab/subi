@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.session.SearchHistoryStore
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.SearchRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
@@ -73,7 +73,7 @@ sealed interface SearchError {
 class SearchViewModel
 @Inject
 constructor(
-    private val clientFactory: SubsonicClientFactory,
+    private val searchRepo: SearchRepository,
     private val playerController: PlayerController,
     private val historyStore: SearchHistoryStore,
     private val coverArtResolver: CoverArtResolver,
@@ -125,15 +125,9 @@ constructor(
 
         searchJob =
             viewModelScope.launch {
-                val client = clientFactory.get()
-                if (client == null) {
-                    _state.update { it.copy(loading = false, error = SearchError.Unknown("Сессия не найдена")) }
-                    return@launch
-                }
-
                 try {
                     val response =
-                        client.search3(
+                        searchRepo.search3(
                             query = query,
                             artistCount = 50,
                             albumCount = 50,

@@ -19,10 +19,12 @@ import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.SettingsStore
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.CatalogRepository
+import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.domain.repository.PlaylistRepository
 import ru.lazarus.subi.service.FavoriteCacheScheduler
 import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
@@ -102,7 +104,9 @@ class FavoritesViewModel
 @Inject
 constructor(
     @ApplicationContext private val context: Context,
-    private val clientFactory: SubsonicClientFactory,
+    private val catalog: CatalogRepository,
+    private val playlists: PlaylistRepository,
+    private val annotation: MediaAnnotationRepository,
     private val playerController: PlayerController,
     private val settingsStore: SettingsStore,
     private val musicCache: MusicCacheRepository,
@@ -151,8 +155,7 @@ constructor(
     /** Создать пустой плейлист и вернуть его id для перехода. */
     suspend fun createPlaylist(name: String): String? {
         val trimmed = name.trim().ifEmpty { return null }
-        val client = clientFactory.get() ?: return null
-        val playlist = runCatching { client.createPlaylist(name = trimmed) }.getOrNull() ?: return null
+        val playlist = runCatching { playlists.createPlaylist(name = trimmed) }.getOrNull() ?: return null
         refresh()
         return playlist.id
     }
@@ -162,16 +165,11 @@ constructor(
         _state.update { it.copy(loading = true, error = null) }
 
         viewModelScope.launch {
-            val client = clientFactory.get()
-            if (client == null) {
-                _state.update { it.copy(loading = false, error = "Сессия не найдена") }
-                return@launch
-            }
             try {
-                val starred = client.getStarred2()
+                val starred = catalog.getStarred2()
                 // Плейлисты — отдельный запрос (getStarred2 их не возвращает)
-                val playlists =
-                    runCatching { client.getPlaylists().playlist }
+                val playlistsList =
+                    runCatching { playlists.getPlaylists().playlist }
                         .getOrDefault(emptyList())
                 // Синхронизируем признак лайка у кэша: треки альбомов,
                 // которые не лайкнуты отдельно, из офлайн-избранного уйдут
@@ -184,7 +182,7 @@ constructor(
                         songs = allSongs.take(visibleSongs),
                         albums = starred.album,
                         artists = starred.artist,
-                        playlists = playlists,
+                        playlists = playlistsList,
                         hasMoreSongs = allSongs.size > visibleSongs,
                         error = null,
                     )
@@ -294,7 +292,7 @@ constructor(
     ) {
         viewModelScope.launch {
             try {
-                clientFactory.get()?.unstar(ids = listOf(id))
+                annotation.unstar(ids = listOf(id))
                 if (isTrack) musicCache.setTrackStarred(id, false)
                 onRemoved()
             } catch (e: CancellationException) {
@@ -314,7 +312,7 @@ constructor(
     fun coverArtUrl(
         coverArtId: String?,
         size: Int? = null,
-    ): String? = clientFactory.coverArtUrl(coverArtId, size, signed = false)
+    ): String? = catalog.coverArtUrl(coverArtId, size, signed = false)
 
     /**
      * Обложка для уже скачанного трека/альбома берём с диска — иначе в офлайне

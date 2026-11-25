@@ -13,11 +13,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.domain.repository.PlayerExtrasRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.LyricsLine
 import javax.inject.Inject
@@ -53,7 +53,7 @@ class PlayerViewModel
 constructor(
     private val controller: PlayerController,
     private val musicCache: MusicCacheRepository,
-    private val clientFactory: SubsonicClientFactory,
+    private val extras: PlayerExtrasRepository,
 ) : ViewModel() {
     /** Глобальное состояние плеера. */
     val state: StateFlow<PlayerState> = controller.state
@@ -84,11 +84,10 @@ constructor(
         viewModelScope.launch {
             val result =
                 runCatching {
-                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
                     // OpenSubsonic может отсутствовать на стороннем сервере —
                     // ошибку этого вызова не считаем фатальной
                     val structured =
-                        runCatching { client.getLyricsBySongId(track.id) }
+                        runCatching { extras.getLyricsBySongId(track.id) }
                             .getOrNull()
                             ?.structuredLyrics
                             ?.firstOrNull { it.line.isNotEmpty() }
@@ -99,7 +98,7 @@ constructor(
 
                         else -> {
                             val text =
-                                runCatching { client.getLyrics(track.artist, track.title) }
+                                runCatching { extras.getLyrics(track.artist, track.title) }
                                     .getOrNull()
                                     ?.value
                             if (text.isNullOrBlank()) {
@@ -144,14 +143,13 @@ constructor(
         viewModelScope.launch {
             val result =
                 runCatching {
-                    val client = clientFactory.get() ?: error("Нет активной сессии сервера")
                     // ID3-версия основная, но некоторые серверы отдают только getSimilarSongs
                     val songs =
-                        runCatching { client.getSimilarSongs2(track.id, SIMILAR_COUNT) }
+                        runCatching { extras.getSimilarSongs2(track.id, SIMILAR_COUNT) }
                             .getOrNull()
                             ?.song
                             ?.takeIf { it.isNotEmpty() }
-                            ?: client.getSimilarSongs(track.id, SIMILAR_COUNT).song
+                            ?: extras.getSimilarSongs(track.id, SIMILAR_COUNT).song
                     songs.map { it.toPlaybackTrack() }.filter { it.id != track.id }
                 }
             // За время запроса трек мог смениться — подбор уже неактуален

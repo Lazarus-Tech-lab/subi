@@ -13,9 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.domain.repository.PlaylistRepository
 import ru.lazarus.subi.service.FavoriteCacheService
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Child
@@ -47,7 +48,8 @@ class PlaylistViewModel
 constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
-    private val clientFactory: SubsonicClientFactory,
+    private val playlists: PlaylistRepository,
+    private val catalog: CatalogRepository,
     private val playerController: PlayerController,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
@@ -62,7 +64,7 @@ constructor(
             try {
                 // Как у альбомов: сервер, при отсутствии сети — полные данные из кэша
                 val playlist =
-                    runCatching { clientFactory.get()?.getPlaylist(playlistId) }
+                    runCatching { playlists.getPlaylist(playlistId) }
                         .getOrNull()
                         ?: musicCache.cachedPlaylist(playlistId)
                         ?: error("Плейлист недоступен: нет соединения и кэша")
@@ -108,16 +110,14 @@ constructor(
     fun rename(newName: String) = edit {
         val name = newName.trim()
         if (name.isEmpty()) error("Введите название")
-        clientFactory.get()?.updatePlaylist(playlistId, name = name)
-            ?: error("Нет активной сессии сервера")
+        playlists.updatePlaylist(playlistId, name = name)
         _state.update { it.copy(name = name) }
         refreshCache()
     }
 
     /** Удалить трек по позиции в плейлисте. */
     fun removeTrack(index: Int) = edit {
-        clientFactory.get()?.updatePlaylist(playlistId, songIndicesToRemove = listOf(index))
-            ?: error("Нет активной сессии сервера")
+        playlists.updatePlaylist(playlistId, songIndicesToRemove = listOf(index))
         _state.update { state -> state.copy(tracks = state.tracks.filterIndexed { i, _ -> i != index }) }
         refreshCache()
     }
@@ -125,8 +125,7 @@ constructor(
     /** Добавить выбранные треки (из избранного) в конец плейлиста. */
     fun addTracks(ids: List<String>) = edit {
         if (ids.isEmpty()) return@edit
-        clientFactory.get()?.updatePlaylist(playlistId, songIdsToAdd = ids)
-            ?: error("Нет активной сессии сервера")
+        playlists.updatePlaylist(playlistId, songIdsToAdd = ids)
         val updated = refreshCache()
         if (updated != null) _state.update { it.copy(tracks = updated.entry) }
     }
@@ -137,11 +136,9 @@ constructor(
         _state.update { it.copy(candidatesLoading = true) }
         viewModelScope.launch {
             runCatching {
-                clientFactory
-                    .get()
-                    ?.getStarred2()
-                    ?.song
-                    .orEmpty()
+                catalog
+                    .getStarred2()
+                    .song
                     .filterNot { candidate -> _state.value.tracks.any { it.id == candidate.id } }
             }.onSuccess { songs ->
                 _state.update { it.copy(candidates = songs, candidatesLoading = false) }
@@ -158,8 +155,7 @@ constructor(
 
     /** Удалить плейлист: сначала на сервере, потом локальный кэш. */
     fun delete() = edit {
-        clientFactory.get()?.deletePlaylist(playlistId)
-            ?: error("Нет активной сессии сервера")
+        playlists.deletePlaylist(playlistId)
         musicCache.deletePlaylistCache(playlistId)
         musicCache.removeCollection(playlistId)
         _state.update { it.copy(deleted = true) }
@@ -181,7 +177,7 @@ constructor(
 
     /** Обновить сохранённые данные плейлиста после изменений на сервере. */
     private suspend fun refreshCache(): PlaylistWithSongs? = runCatching {
-        clientFactory.get()?.getPlaylist(playlistId)?.also { musicCache.savePlaylist(it) }
+        playlists.getPlaylist(playlistId).also { musicCache.savePlaylist(it) }
     }.getOrNull()
 
     fun coverArtUrl(

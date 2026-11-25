@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.repository.ServerStatusRepository
 import ru.lazarus.subi.service.FavoriteCacheScheduler
 import javax.inject.Inject
 
@@ -22,7 +22,7 @@ data class ServerStatus(
 class ServerStatusViewModel
 @Inject
 constructor(
-    private val clientFactory: SubsonicClientFactory,
+    private val serverStatusRepository: ServerStatusRepository,
     private val cacheScheduler: FavoriteCacheScheduler,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ServerStatus())
@@ -40,12 +40,7 @@ constructor(
     fun check() {
         viewModelScope.launch {
             _state.update { it.copy(checking = true) }
-            val ok =
-                try {
-                    clientFactory.get()?.ping() != null
-                } catch (e: Exception) {
-                    false
-                }
+            val ok = serverStatusRepository.ping()
             _state.update { it.copy(available = ok, checking = false) }
         }
     }

@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
-import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.CatalogRepository
+import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerController
 import ru.lazarus.subi.subsonic.Song
@@ -35,7 +36,8 @@ class AlbumViewModel
 @Inject
 constructor(
     savedStateHandle: SavedStateHandle,
-    private val clientFactory: SubsonicClientFactory,
+    private val catalog: CatalogRepository,
+    private val annotation: MediaAnnotationRepository,
     private val playerController: PlayerController,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
@@ -50,7 +52,7 @@ constructor(
             try {
                 // Сначала сервер, при отсутствии сети — полные данные из кэша
                 val album =
-                    runCatching { clientFactory.get()?.getAlbum(albumId) }
+                    runCatching { catalog.getAlbum(albumId) }
                         .getOrNull()
                         ?: musicCache.cachedAlbum(albumId)
                         ?: error("Альбом недоступен: нет соединения и кэша")
@@ -93,11 +95,10 @@ constructor(
         viewModelScope.launch {
             val starred = _state.value.starred
             runCatching {
-                val client = clientFactory.get() ?: error("Нет сессии")
                 if (starred) {
-                    client.unstar(albumIds = listOf(albumId))
+                    annotation.unstar(albumIds = listOf(albumId))
                 } else {
-                    client.star(albumIds = listOf(albumId))
+                    annotation.star(albumIds = listOf(albumId))
                 }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }

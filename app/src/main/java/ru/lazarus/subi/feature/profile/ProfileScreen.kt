@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.lazarus.subi.data.navidrome.NavidromeSession
+import ru.lazarus.subi.domain.model.NavidromeSession
 import ru.lazarus.subi.subsonic.NowPlayingEntry
 
 /**
