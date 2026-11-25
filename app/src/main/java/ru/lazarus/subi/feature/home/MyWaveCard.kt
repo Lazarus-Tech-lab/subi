@@ -63,6 +63,7 @@ import kotlin.math.sin
 fun MyWaveCard(viewModel: MyWaveViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playing.collectAsStateWithLifecycle()
+    val isWaveQueue by viewModel.isWaveQueue.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val blobColors = remember(scheme.primary, scheme.secondary, scheme.tertiary) {
         listOf(scheme.primary, scheme.secondary, scheme.tertiary)
@@ -136,7 +137,7 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
 
                         state.error != null -> state.error
 
-                        state.started && !isPlaying ->
+                        isWaveQueue && !isPlaying ->
                             stringResource(
                                 R.string.wave_paused,
                                 stringResource(state.selectedPreset.labelRes),

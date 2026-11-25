@@ -30,8 +30,6 @@ data class MyWaveUiState(
     val genres: List<String> = emptyList(),
     val selectedGenre: String? = null,
     val selectedPreset: WavePreset = WavePreset.FAVORITES,
-    /** Волна уже запущена — в UI показываем, что играет. */
-    val started: Boolean = false,
     val error: String? = null,
 )
 
@@ -56,15 +54,25 @@ constructor(
     /** Избранные треки с сервера или converted из локального кэша. */
     private var starred: List<Song> = emptyList()
 
-    /** id треков последней очереди волны — чтобы кнопка не трогала чужую музыку. */
-    private var waveTrackIds: Set<String> = emptySet()
+    /** Порядок треков последней очереди волны. Сравниваем всю очередь, а не
+     * один текущий трек: его id может совпасть с треком из любого альбома. */
+    private var waveQueueIds: List<String> = emptyList()
     private var playJob: Job? = null
 
-    /** Играет ли сейчас именно волна (а не другая музыка из очереди). */
+    /** Играет ли сейчас именно наша очередь (даже если пользователь ушёл
+     * в избранное и запустил другой трек — становится false). */
+    val isWaveQueue: StateFlow<Boolean> =
+        playerController.state
+            .map { it.items.isNotEmpty() && it.items.map { track -> track.id } == waveQueueIds }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Играет ли сейчас именно волна. */
     val playing: StateFlow<Boolean> =
         playerController.state
-            .map { it.isPlaying && it.current?.id in waveTrackIds }
+            .map { it.items.isNotEmpty() && it.items.map { track -> track.id } == waveQueueIds && it.isPlaying }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private fun isOurQueue(items: List<PlaybackTrack>): Boolean = items.isNotEmpty() && items.map { it.id } == waveQueueIds
     private val artistCache = mutableMapOf<String, List<PlaybackTrack>>()
 
     init {
@@ -103,10 +111,8 @@ constructor(
             playerController.pause()
             return
         }
-        val currentId = playerController.state.value.current?.id
-        if (currentId != null && currentId in waveTrackIds) {
+        if (isOurQueue(playerController.state.value.items)) {
             playerController.togglePlayPause()
-            _state.update { it.copy(started = true) }
             return
         }
         play()
@@ -128,7 +134,7 @@ constructor(
         playJob?.cancel()
         playJob =
             viewModelScope.launch {
-                _state.update { it.copy(loading = true, error = null, started = false) }
+                _state.update { it.copy(loading = true, error = null) }
                 val current = _state.value
                 val songs = WaveQueue.byGenre(starred, current.selectedGenre)
                 val queue =
@@ -141,9 +147,9 @@ constructor(
                     }
                     return@launch
                 }
-                waveTrackIds = queue.map { it.id }.toSet()
+                waveQueueIds = queue.map { it.id }
                 playerController.play(queue)
-                _state.update { it.copy(loading = false, started = true) }
+                _state.update { it.copy(loading = false) }
             }
     }
 
