@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -84,6 +86,8 @@ fun QueueScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .widthIn(max = 840.dp)
+            .wrapContentWidth(Alignment.CenterHorizontally)
             .background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding(),
     ) {

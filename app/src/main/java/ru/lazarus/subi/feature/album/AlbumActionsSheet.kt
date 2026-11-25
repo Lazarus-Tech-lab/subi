@@ -78,7 +78,7 @@ fun AlbumActionsSheet(
     viewModel: AlbumActionsViewModel = hiltViewModel(),
 ) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
             text = target.title,
             style = MaterialTheme.typography.titleMedium,

@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import androidx.navigation.navArgument
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.permission.RequestAppPermissions
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
+import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
@@ -124,6 +127,7 @@ private fun PlayerState.toUiState(emptyTitle: String): PlayerUiState = PlayerUiS
  * Здесь — только состояние (флаги оверлеев, StateFlow из ViewModel)
  * и его раскладка по подкомпонентам ниже.
  */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 fun SubiRoot() {
     RequestAppPermissions()
@@ -179,34 +183,46 @@ fun SubiRoot() {
             )
         }
 
-        Scaffold(
-            bottomBar = {
-                AppBottomBar(
+        val metrics = rememberAdaptiveMetrics()
+        val onNavigate: (String) -> Unit = { route ->
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        }
+        Row(Modifier.fillMaxSize()) {
+            // На планшете нижняя панель заменяется узкой боковой (docs/UI.md)
+            if (metrics.isWide) {
+                AppNavigationRail(
                     currentRoute = currentRoute,
-                    showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
-                    state = playerUiState,
-                    cover = currentCover,
-                    onMiniPlayerClick = { playerOpen = true },
-                    onPlayPause = playerViewModel::togglePlayPause,
-                    onNext = playerViewModel::next,
-                    onHide = { miniHidden = true },
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.findStartDestination().id)
-                            launchSingleTop = true
-                        }
-                    },
+                    onNavigate = onNavigate,
                 )
-            },
-        ) { innerPadding ->
-            SubiNavGraph(
-                navController = navController,
-                homeViewModel = homeViewModel,
-                onSnippetsOpen = { snippetsOpen = true },
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding),
-            )
+            }
+            Scaffold(
+                bottomBar = {
+                    AppBottomBar(
+                        currentRoute = currentRoute,
+                        showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
+                        showNavigation = !metrics.isWide,
+                        state = playerUiState,
+                        cover = currentCover,
+                        onMiniPlayerClick = { playerOpen = true },
+                        onPlayPause = playerViewModel::togglePlayPause,
+                        onNext = playerViewModel::next,
+                        onHide = { miniHidden = true },
+                        onNavigate = onNavigate,
+                    )
+                },
+            ) { innerPadding ->
+                SubiNavGraph(
+                    navController = navController,
+                    homeViewModel = homeViewModel,
+                    onSnippetsOpen = { snippetsOpen = true },
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
+                )
+            }
         }
 
         // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
@@ -318,6 +334,7 @@ private fun ServerStatusBanner(
 private fun AppBottomBar(
     currentRoute: String?,
     showMiniPlayer: Boolean,
+    showNavigation: Boolean = true,
     state: PlayerUiState,
     cover: @Composable () -> Unit,
     onMiniPlayerClick: () -> Unit,
@@ -337,37 +354,73 @@ private fun AppBottomBar(
                 cover = cover,
             )
         }
-        NavigationBar {
-            tabs.forEach { tab ->
-                val selected = currentRoute == tab.route
+        if (showNavigation) {
+            NavigationBar {
+                tabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            // Без saveState/restoreState: иначе popUpTo(startDest)
+                            // сохраняет стек детального экрана, а restoreState тут же
+                            // возвращает его поверх таба — переход «не работает».
+                            onNavigate(tab.route)
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = stringResource(tab.labelRes),
+                            )
+                        },
+                    )
+                }
+                // 4-й пункт — профиль: сессия, пароль, пользователи, настройки
                 NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        // Без saveState/restoreState: иначе popUpTo(startDest)
-                        // сохраняет стек детального экрана, а restoreState тут же
-                        // возвращает его поверх таба — переход «не работает».
-                        onNavigate(tab.route)
-                    },
+                    selected = currentRoute == Routes.PROFILE,
+                    onClick = { onNavigate(Routes.PROFILE) },
                     icon = {
                         Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.labelRes),
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = stringResource(R.string.tab_profile),
                         )
                     },
                 )
             }
-            // 4-й пункт — профиль: сессия, пароль, пользователи, настройки
-            NavigationBarItem(
-                selected = currentRoute == Routes.PROFILE,
-                onClick = { onNavigate(Routes.PROFILE) },
+        }
+    }
+}
+
+/** Боковая навигация для планшета: те же 4 раздела, что и в нижней панели. */
+@Composable
+private fun AppNavigationRail(
+    currentRoute: String?,
+    onNavigate: (String) -> Unit,
+) {
+    NavigationRail {
+        tabs.forEach { tab ->
+            NavigationRailItem(
+                selected = currentRoute == tab.route,
+                onClick = { onNavigate(tab.route) },
                 icon = {
                     Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = stringResource(R.string.tab_profile),
+                        imageVector = tab.icon,
+                        contentDescription = stringResource(tab.labelRes),
                     )
                 },
+                label = { Text(stringResource(tab.labelRes)) },
             )
         }
+        NavigationRailItem(
+            selected = currentRoute == Routes.PROFILE,
+            onClick = { onNavigate(Routes.PROFILE) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = stringResource(R.string.tab_profile),
+                )
+            },
+            label = { Text(stringResource(R.string.tab_profile)) },
+        )
     }
 }
 
@@ -607,6 +660,7 @@ private fun PlayerMenuSheet(
     onOpenSettings: () -> Unit,
 ) {
     ModalBottomSheet(
+        sheetMaxWidth = 480.dp,
         onDismissRequest = onDismiss,
     ) {
         Text(

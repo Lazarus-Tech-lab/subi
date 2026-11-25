@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,10 +47,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -97,14 +102,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.AdaptiveMetrics
+import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.feature.player.LyricsUiState
 import java.util.Locale
 
 /** Порог свайпа вниз, закрывающего плеер (px). */
-private const val CLOSE_SWIPE_THRESHOLD = 140f
+internal const val CLOSE_SWIPE_THRESHOLD = 140f
 
 /** Порог свайпа влево/вправо — следующий/предыдущий трек (px). */
-private const val TRACK_SWIPE_THRESHOLD = 120f
+internal const val TRACK_SWIPE_THRESHOLD = 120f
 
 /** Порог свайпа вниз, скрывающего мини-плеер (px). */
 private const val MINI_HIDE_SWIPE_THRESHOLD = 96f
@@ -164,13 +171,11 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     cover: @Composable () -> Unit = { CoverPlaceholder() },
 ) {
-    // Жесты на обложке: вниз — свернуть, влево/вправо — следующий/предыдущий
-    var closeDragY by remember { mutableFloatStateOf(0f) }
-    var trackDragX by remember { mutableFloatStateOf(0f) }
     var showLyrics by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
 
+    val metrics = rememberAdaptiveMetrics()
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -178,302 +183,106 @@ fun PlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // Явный отступ под статус-бар и навигацию. В отличие от statusBarsPadding(),
-                // не зависит от того, потребил ли инсеты родитель.
                 .padding(WindowInsets.systemBars.asPaddingValues())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = if (metrics.isWide) 32.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Верхняя панель
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Свернуть")
-                }
-                Text(
-                    text = "Сейчас играет",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        showSpeed = true
-                        onSpeedClick()
-                    }) {
-                        Icon(
-                            Icons.Rounded.Speed,
-                            contentDescription = stringResource(R.string.player_speed),
-                            tint = if (state.speed != 1f) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                    IconButton(onClick = {
-                        showSleepTimer = true
-                        onSleepTimerClick()
-                    }) {
-                        Icon(
-                            Icons.Rounded.Bedtime,
-                            contentDescription = stringResource(R.string.player_sleep_timer),
-                            tint = if (state.sleepTimer != null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                    IconButton(onClick = onMoreClick) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Обложка
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (closeDragY >= CLOSE_SWIPE_THRESHOLD) onCollapse()
-                                closeDragY = 0f
-                            },
-                            onVerticalDrag = { _, delta -> closeDragY += delta },
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                when {
-                                    trackDragX <= -TRACK_SWIPE_THRESHOLD -> onNext()
-                                    trackDragX >= TRACK_SWIPE_THRESHOLD -> onPrevious()
-                                }
-                                trackDragX = 0f
-                            },
-                            onHorizontalDrag = { _, delta -> trackDragX += delta },
-                        )
-                    },
-            ) {
-                // Размытый фон из цветов обложки — тот же URL, увеличенный и
-                // размытый (docs/UX.md §1.3: обложка с тенью/фоном)
-                if (artworkUrl != null) {
-                    AsyncImage(
-                        model = artworkUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.5f
-                                scaleY = 1.5f
-                                alpha = 0.7f
-                            }
-                            .blur(36.dp),
-                    )
-                }
-                Box(Modifier.fillMaxSize().padding(20.dp)) {
-                    cover()
-                }
-            }
-
-            Spacer(Modifier.height(32.dp))
-
-            // Название, исполнитель, лайк
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.artist,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (onArtistClick != null) {
-                            Modifier.clickable(onClick = onArtistClick)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    if (state.format != null) {
-                        Text(
-                            text = state.format,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val speedText =
-                        if (state.speed == 1f) {
-                            null
-                        } else {
-                            String.format(Locale.US, "%.2f", state.speed).trimEnd('0', '.') + "×"
-                        }
-                    val statuses =
-                        listOfNotNull(
-                            speedText,
-                            state.sleepTimer?.let { stringResource(R.string.player_sleep_timer_active, it) },
-                        )
-                    if (statuses.isNotEmpty()) {
-                        Text(
-                            text = statuses.joinToString(" • "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                IconButton(onClick = onToggleLike) {
-                    Icon(
-                        imageVector = if (state.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "В избранное",
-                        tint = if (state.isLiked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Прогресс
-            SeekBar(
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                onSeek = onSeek,
+            PlayerTopBar(
+                speed = state.speed,
+                sleepTimer = state.sleepTimer,
+                onCollapse = onCollapse,
+                onSpeed = {
+                    showSpeed = true
+                    onSpeedClick()
+                },
+                onSleepTimer = {
+                    showSleepTimer = true
+                    onSleepTimerClick()
+                },
+                onMore = onMoreClick,
             )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Управление
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        Icons.Rounded.Shuffle,
-                        contentDescription = "Перемешать",
-                        tint = if (state.shuffleEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = "Предыдущий",
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(onClick = onPlayPause),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Пауза" else "Играть",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = "Следующий",
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-                IconButton(onClick = onToggleRepeat) {
-                    Icon(
-                        Icons.Rounded.Repeat,
-                        contentDescription = "Повтор",
-                        tint = if (state.repeatEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            // Второй ряд действий: похожие треки, текст песни, очередь
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onSimilarClick, enabled = !similarLoading) {
-                    if (similarLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
+            Spacer(Modifier.height(if (metrics.isShortHeight) 8.dp else 16.dp))
+            if (metrics.twoPane) {
+                // Планшет или ландшафт: обложка слева, управление справа
+                Row(Modifier.fillMaxSize().weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PlayerCover(
+                            artworkUrl = artworkUrl,
+                            cover = cover,
+                            onCollapse = onCollapse,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            constrained = true,
                         )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Radio,
-                            contentDescription = stringResource(R.string.player_similar),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                    Spacer(Modifier.width(if (metrics.isExpanded) 32.dp else 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PlayerDetails(
+                            state = state,
+                            metrics = metrics,
+                            onSeek = onSeek,
+                            onToggleLike = onToggleLike,
+                            onArtistClick = onArtistClick,
+                            onToggleShuffle = onToggleShuffle,
+                            onToggleRepeat = onToggleRepeat,
+                            onPlayPause = onPlayPause,
+                            onPrevious = onPrevious,
+                            onNext = onNext,
+                            onSimilarClick = onSimilarClick,
+                            onLyricsClick = {
+                                showLyrics = true
+                                onLyricsClick()
+                            },
+                            onQueueClick = onQueueClick,
+                            similarLoading = similarLoading,
+                            similarErrorRes = similarErrorRes,
                         )
                     }
                 }
-                IconButton(onClick = {
-                    showLyrics = true
-                    onLyricsClick()
-                }) {
-                    Icon(
-                        Icons.Rounded.Lyrics,
-                        contentDescription = "Текст песни",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().weight(1f).widthIn(max = 720.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PlayerCover(
+                        artworkUrl = artworkUrl,
+                        cover = cover,
+                        onCollapse = onCollapse,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        constrained = false,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    PlayerDetails(
+                        state = state,
+                        metrics = metrics,
+                        onSeek = onSeek,
+                        onToggleLike = onToggleLike,
+                        onArtistClick = onArtistClick,
+                        onToggleShuffle = onToggleShuffle,
+                        onToggleRepeat = onToggleRepeat,
+                        onPlayPause = onPlayPause,
+                        onPrevious = onPrevious,
+                        onNext = onNext,
+                        onSimilarClick = onSimilarClick,
+                        onLyricsClick = {
+                            showLyrics = true
+                            onLyricsClick()
+                        },
+                        onQueueClick = onQueueClick,
+                        similarLoading = similarLoading,
+                        similarErrorRes = similarErrorRes,
                     )
                 }
-                IconButton(onClick = onQueueClick) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Очередь",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Ошибка подбора похожих треков — не роняет плеер, только подсказка
-            if (similarErrorRes != null) {
-                Text(
-                    text = stringResource(similarErrorRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
             }
         }
     }
@@ -519,7 +328,7 @@ private fun SpeedSheet(
     onSelect: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
             text = stringResource(R.string.player_speed),
             style = MaterialTheme.typography.titleMedium,
@@ -554,7 +363,7 @@ private fun SleepTimerSheet(
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
             text = stringResource(R.string.player_sleep_timer),
             style = MaterialTheme.typography.titleMedium,
@@ -605,7 +414,7 @@ private fun LyricsSheet(
     positionMs: Long,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
             text = "Текст песни",
             style = MaterialTheme.typography.titleMedium,
@@ -661,7 +470,7 @@ private fun LyricsSheet(
 
 /** Ползунок перемотки с временем. Во время перетаскивания показывает локальное значение. */
 @Composable
-private fun SeekBar(
+internal fun SeekBar(
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,

@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import java.util.Locale
 import kotlin.math.abs
 
@@ -239,6 +240,7 @@ private fun SnippetPage(
     onTogglePlayPause: () -> Unit,
 ) {
     val url = artworkUrl(track.coverArt)
+    val metrics = rememberAdaptiveMetrics()
     Box(
         Modifier
             .fillMaxSize()
@@ -255,12 +257,20 @@ private fun SnippetPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 140.dp),
+                .padding(bottom = if (metrics.isShortHeight) 72.dp else 140.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(260.dp)
+                    .size(
+                        if (metrics.isShortHeight) {
+                            150.dp
+                        } else if (metrics.isWide) {
+                            300.dp
+                        } else {
+                            260.dp
+                        },
+                    )
                     .shadow(16.dp, RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),

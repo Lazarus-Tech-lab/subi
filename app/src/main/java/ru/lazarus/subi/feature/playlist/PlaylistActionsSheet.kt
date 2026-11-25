@@ -25,7 +25,7 @@ fun PlaylistActionsSheet(
     onDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
             text = target.title,
             style = MaterialTheme.typography.titleMedium,

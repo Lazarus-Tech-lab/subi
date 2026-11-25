@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -59,12 +61,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.AdaptiveMetrics
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.AlbumCard
 import ru.lazarus.subi.core.ui.AlbumCardSkeleton
 import ru.lazarus.subi.core.ui.PlaylistListItem
 import ru.lazarus.subi.core.ui.SectionHeader
 import ru.lazarus.subi.core.ui.TrackListItem
+import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.Album
 import ru.lazarus.subi.domain.model.HomeSection
 import ru.lazarus.subi.domain.model.HomeSectionContent
@@ -91,6 +95,7 @@ fun HomeScreen(
     onSnippetsClick: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val metrics = rememberAdaptiveMetrics()
     val sectionSettings by viewModel.sectionSettings.collectAsStateWithLifecycle()
     val username by viewModel.username.collectAsStateWithLifecycle()
     val homeOrder by viewModel.homeOrder.collectAsStateWithLifecycle()
@@ -146,7 +151,10 @@ fun HomeScreen(
                         .map { it.typeName }
                         .toSet()
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier =
+                        Modifier.fillMaxSize()
+                            .widthIn(max = metrics.contentMaxWidth)
+                            .wrapContentWidth(Alignment.CenterHorizontally),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
@@ -199,6 +207,7 @@ fun HomeScreen(
                                 else -> sectionsByKey[key]?.let { section ->
                                     item(key = key) {
                                         HomeSectionView(
+                                            metrics = metrics,
                                             section = section,
                                             artworkUrl = { id -> viewModel.coverArtUrl(id) },
                                             onAlbumClick = playAlbum,
@@ -241,7 +250,7 @@ fun HomeScreen(
 
         // Настройка состава главной — в MVP только выключение секций (docs/UX.md §2.1)
         if (sectionsSheetVisible) {
-            ModalBottomSheet(onDismissRequest = { sectionsSheetVisible = false }) {
+            ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = { sectionsSheetVisible = false }) {
                 Text(
                     text = stringResource(R.string.home_customize),
                     style = MaterialTheme.typography.titleMedium,
@@ -445,8 +454,10 @@ private fun AlbumCardRowSkeleton() {
 }
 
 /** Рендер одной секции главной. */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun HomeSectionView(
+    metrics: AdaptiveMetrics,
     section: HomeSection,
     artworkUrl: (String?) -> String?,
     onAlbumClick: (Album) -> Unit,
@@ -462,46 +473,104 @@ private fun HomeSectionView(
             modifier = Modifier.padding(bottom = 8.dp),
         )
 
+        val columns = if (metrics.isExpanded) 4 else 3
         when (val content = section.content) {
-            is HomeSectionContent.Albums -> LazyRow(
-                contentPadding = PaddingValues(start = 4.dp),
-            ) {
-                items(content.items, key = { it.id }) { album ->
-                    AlbumCard(
-                        album = album,
-                        onAlbumClick = onAlbumClick,
-                        artworkUrl = artworkUrl(album.coverArt),
-                        onLongClick = { onAlbumLongClick(album) },
-                    )
-                }
-            }
-
-            is HomeSectionContent.Tracks -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp),
-            ) {
-                items(content.items, key = { it.id }) { track ->
-                    Box(Modifier.width(280.dp)) {
-                        TrackListItem(
-                            track = track,
-                            onTrackClick = onTrackClick,
-                            artworkUrl = artworkUrl(track.coverArt),
-                            maxLines = 2,
-                            horizontalPadding = 0.dp,
-                        )
+            is HomeSectionContent.Albums -> {
+                if (metrics.isWide) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        content.items.chunked(columns).forEach { chunk ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                chunk.forEach { album ->
+                                    AlbumCard(
+                                        album = album,
+                                        onAlbumClick = onAlbumClick,
+                                        artworkUrl = artworkUrl(album.coverArt),
+                                        onLongClick = { onAlbumLongClick(album) },
+                                        width = metrics.cardWidth,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(contentPadding = PaddingValues(start = 4.dp)) {
+                        items(content.items, key = { it.id }) { album ->
+                            AlbumCard(
+                                album = album,
+                                onAlbumClick = onAlbumClick,
+                                artworkUrl = artworkUrl(album.coverArt),
+                                onLongClick = { onAlbumLongClick(album) },
+                            )
+                        }
                     }
                 }
             }
 
-            is HomeSectionContent.Playlists -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp),
-            ) {
-                items(content.items, key = { it.id }) { playlist ->
-                    Box(Modifier.width(260.dp)) {
-                        PlaylistListItem(
-                            playlist = playlist,
-                            onPlaylistClick = onPlaylistClick,
-                            artworkUrl = artworkUrl(playlist.coverArt),
-                        )
+            is HomeSectionContent.Tracks -> {
+                if (metrics.isWide) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        content.items.chunked(if (metrics.isExpanded) 3 else 2).forEach { chunk ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                chunk.forEach { track ->
+                                    Box(Modifier.weight(1f)) {
+                                        TrackListItem(
+                                            track = track,
+                                            onTrackClick = onTrackClick,
+                                            artworkUrl = artworkUrl(track.coverArt),
+                                            maxLines = 2,
+                                            horizontalPadding = 0.dp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        items(content.items, key = { it.id }) { track ->
+                            Box(Modifier.width(280.dp)) {
+                                TrackListItem(
+                                    track = track,
+                                    onTrackClick = onTrackClick,
+                                    artworkUrl = artworkUrl(track.coverArt),
+                                    maxLines = 2,
+                                    horizontalPadding = 0.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            is HomeSectionContent.Playlists -> {
+                if (metrics.isWide) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        content.items.chunked(if (metrics.isExpanded) 3 else 2).forEach { chunk ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                chunk.forEach { playlist ->
+                                    Box(Modifier.weight(1f)) {
+                                        PlaylistListItem(
+                                            playlist = playlist,
+                                            onPlaylistClick = onPlaylistClick,
+                                            artworkUrl = artworkUrl(playlist.coverArt),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        items(content.items, key = { it.id }) { playlist ->
+                            Box(Modifier.width(260.dp)) {
+                                PlaylistListItem(
+                                    playlist = playlist,
+                                    onPlaylistClick = onPlaylistClick,
+                                    artworkUrl = artworkUrl(playlist.coverArt),
+                                )
+                            }
+                        }
                     }
                 }
             }
