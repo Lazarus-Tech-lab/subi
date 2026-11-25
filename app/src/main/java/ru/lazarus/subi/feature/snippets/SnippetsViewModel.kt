@@ -206,10 +206,12 @@ constructor(
         player?.let { it.playWhenReady = !it.playWhenReady }
     }
 
-    /** Остановить звук немедленно — при закрытии ленты (в т.ч. жестом назад). */
+    /** Остановить звук немедленно — при закрытии ленты и уходе приложения в фон. */
     fun stopPlayback() {
+        playJob?.cancel()
         player?.playWhenReady = false
         player?.stop()
+        _state.update { it.copy(isPlaying = false) }
     }
 
     /** Двойной тап — всегда «лайк» (как в TikTok), снятие — через кнопку сердца. */

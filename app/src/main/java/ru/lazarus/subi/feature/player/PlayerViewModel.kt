@@ -184,6 +184,8 @@ constructor(
 
     fun togglePlayPause() = controller.togglePlayPause()
 
+    fun pause() = controller.pause()
+
     fun next() = controller.next()
 
     fun previous() = controller.previous()

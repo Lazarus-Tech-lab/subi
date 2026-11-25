@@ -217,7 +217,12 @@ fun SubiRoot() {
                 SubiNavGraph(
                     navController = navController,
                     homeViewModel = homeViewModel,
-                    onSnippetsOpen = { snippetsOpen = true },
+                    onSnippetsOpen = {
+                        // Лента сниппетов использует отдельный ExoPlayer:
+                        // основную музыку ставим на паузу сразу, до создания VM
+                        playerViewModel.pause()
+                        snippetsOpen = true
+                    },
                     modifier = Modifier
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding),
