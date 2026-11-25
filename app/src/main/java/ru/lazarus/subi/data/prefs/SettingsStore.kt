@@ -31,34 +31,48 @@ data class AppSettings(
     val autoCacheFavorites: Boolean = false,
     /** Кэшировать целиком избранные альбомы (не только отдельные треки). */
     val autoCacheFavoriteAlbums: Boolean = false,
-    /** Имена типов секций главной, которые пользователь выключил. */
+    /** Имена типов секций главной, которые пользователь выключил;
+     *  здесь же хранятся служебные элементы («snippets», «greeting»…). */
     val disabledHomeSections: Set<String> = emptySet(),
+    /** Порядок элементов главной; пусто — порядок по умолчанию. */
+    val homeOrder: List<String> = emptyList(),
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 /** Настройки приложения: тема, кэш, поведение плеера (docs/PLAN.md, фаза 5). */
 @Singleton
-class SettingsStore @Inject constructor(
+class SettingsStore
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
 ) {
-    val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
-        AppSettings(
-            themeMode = prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                ?: ThemeMode.DARK,
-            dynamicColor = prefs[KEY_DYNAMIC] ?: true,
-            palette =
-            prefs[KEY_PALETTE]?.let { runCatching { PaletteMode.valueOf(it) }.getOrNull() }
-                ?: PaletteMode.MATERIAL,
-            cacheLocation = prefs[KEY_CACHE_LOCATION]
-                ?.let { runCatching { CacheLocation.valueOf(it) }.getOrNull() }
-                ?: CacheLocation.APP,
-            customCacheUri = prefs[KEY_CACHE_URI],
-            autoCacheFavorites = prefs[KEY_AUTO_CACHE] ?: false,
-            autoCacheFavoriteAlbums = prefs[KEY_AUTO_CACHE_ALBUMS] ?: false,
-            disabledHomeSections = prefs[KEY_DISABLED_SECTIONS] ?: emptySet(),
-        )
-    }
+    val settings: Flow<AppSettings> =
+        context.settingsDataStore.data.map { prefs ->
+            AppSettings(
+                themeMode =
+                prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                    ?: ThemeMode.DARK,
+                dynamicColor = prefs[KEY_DYNAMIC] ?: true,
+                palette =
+                prefs[KEY_PALETTE]?.let { runCatching { PaletteMode.valueOf(it) }.getOrNull() }
+                    ?: PaletteMode.MATERIAL,
+                cacheLocation =
+                prefs[KEY_CACHE_LOCATION]
+                    ?.let { runCatching { CacheLocation.valueOf(it) }.getOrNull() }
+                    ?: CacheLocation.APP,
+                customCacheUri = prefs[KEY_CACHE_URI],
+                autoCacheFavorites = prefs[KEY_AUTO_CACHE] ?: false,
+                autoCacheFavoriteAlbums = prefs[KEY_AUTO_CACHE_ALBUMS] ?: false,
+                disabledHomeSections = prefs[KEY_DISABLED_SECTIONS] ?: emptySet(),
+                homeOrder =
+                prefs[KEY_HOME_ORDER]
+                    ?.split(',')
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?: emptyList(),
+            )
+        }
 
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME] = mode.name }
 
@@ -66,7 +80,10 @@ class SettingsStore @Inject constructor(
 
     suspend fun setPalette(mode: PaletteMode) = edit { it[KEY_PALETTE] = mode.name }
 
-    suspend fun setCacheLocation(location: CacheLocation, treeUri: String? = null) = edit { prefs ->
+    suspend fun setCacheLocation(
+        location: CacheLocation,
+        treeUri: String? = null,
+    ) = edit { prefs ->
         prefs[KEY_CACHE_LOCATION] = location.name
         if (treeUri != null) prefs[KEY_CACHE_URI] = treeUri
         if (location == CacheLocation.APP) prefs.remove(KEY_CACHE_URI)
@@ -79,9 +96,17 @@ class SettingsStore @Inject constructor(
     }
 
     /** Включить/выключить секцию главного экрана (docs/UX.md §2.1). */
-    suspend fun setHomeSectionEnabled(typeName: String, enabled: Boolean) = edit { prefs ->
+    suspend fun setHomeSectionEnabled(
+        typeName: String,
+        enabled: Boolean,
+    ) = edit { prefs ->
         val current = prefs[KEY_DISABLED_SECTIONS] ?: emptySet()
         prefs[KEY_DISABLED_SECTIONS] = if (enabled) current - typeName else current + typeName
+    }
+
+    /** Сохранить порядок элементов главной (docs/UX.md §2.1). */
+    suspend fun setHomeOrder(order: List<String>) = edit {
+        it[KEY_HOME_ORDER] = order.joinToString(",")
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
@@ -97,5 +122,6 @@ class SettingsStore @Inject constructor(
         val KEY_AUTO_CACHE = booleanPreferencesKey("auto_cache_favorites")
         val KEY_AUTO_CACHE_ALBUMS = booleanPreferencesKey("auto_cache_favorite_albums")
         val KEY_DISABLED_SECTIONS = stringSetPreferencesKey("disabled_home_sections")
+        val KEY_HOME_ORDER = stringPreferencesKey("home_order")
     }
 }

@@ -97,6 +97,20 @@
     <string name="home_random_artist_next">Далее</string>
     <string name="home_random_artist_roll">Показать другого</string>
     <string name="home_customize">Настроить главную</string>
+    <string name="home_move_up">Выше</string>
+    <string name="home_move_down">Ниже</string>
+
+    <!-- Приветствие на главной (docs/UX.md §2.1) -->
+    <string name="greeting_friend">друг</string>
+    <string name="greeting_morning">Доброе утро, %1$s</string>
+    <string name="greeting_day">Добрый день, %1$s</string>
+    <string name="greeting_evening">Добрый вечер, %1$s</string>
+    <string name="greeting_night">Доброй ночи, %1$s</string>
+    <string name="greeting_hello">Привет, %1$s</string>
+    <string name="greeting_welcome">С возвращением, %1$s</string>
+    <string name="greeting_what_listen">Что послушаем сегодня, %1$s?</string>
+    <string name="greeting_music_waiting">Твоя музыка ждёт, %1$s</string>
+    <string name="greeting_good_mood">Хорошего настроения, %1$s ♪</string>
     <string name="player_empty_queue">Очередь пуста</string>
     <!-- Офлайн-кэш музыки (docs/PLAN.md, фаза 6) -->
     <string name="player_download">Скачать трек</string>
@@ -120,6 +134,18 @@
     <string name="snippets_unlike">Убрать из избранного</string>
     <string name="snippets_play">Воспроизвести</string>
     <string name="snippets_pause">Пауза</string>
+
+    <!-- Моя волна на главной (docs/UX.md §2.1) -->
+    <string name="wave_title">Моя волна</string>
+    <string name="wave_preset_favorites">Избранное</string>
+    <string name="wave_preset_random_artist">Случайное у избранных исполнителей</string>
+    <string name="wave_preset_mix">Микс: избранные исполнители и треки</string>
+    <string name="wave_preset_three_plus_one">3 избранных и 1 новый</string>
+    <string name="wave_all_genres">Все жанры</string>
+    <string name="wave_loading">Готовим волну…</string>
+    <string name="wave_choose">Выберите волну</string>
+    <string name="wave_now_playing">Играет: %1$s</string>
+    <string name="wave_offline">Офлайн — только избранное</string>
 
     <!-- Плейлисты: создание, редактирование, офлайн (docs/UX.md §3.3) -->
     <string name="playlist_create">Новый плейлист</string>

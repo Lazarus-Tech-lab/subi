@@ -10,19 +10,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -58,8 +62,6 @@ import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.AlbumCard
 import ru.lazarus.subi.core.ui.AlbumCardSkeleton
-import ru.lazarus.subi.feature.album.AlbumActionTarget
-import ru.lazarus.subi.feature.album.AlbumActionsSheet
 import ru.lazarus.subi.core.ui.PlaylistListItem
 import ru.lazarus.subi.core.ui.SectionHeader
 import ru.lazarus.subi.core.ui.TrackListItem
@@ -69,6 +71,8 @@ import ru.lazarus.subi.domain.model.HomeSectionContent
 import ru.lazarus.subi.domain.model.HomeSectionType
 import ru.lazarus.subi.domain.model.Playlist
 import ru.lazarus.subi.domain.model.Track
+import ru.lazarus.subi.feature.album.AlbumActionTarget
+import ru.lazarus.subi.feature.album.AlbumActionsSheet
 
 /**
  * Экран «Главная» (docs/UX.md §2.1): секции-карусели по образцу Wavio.
@@ -78,6 +82,7 @@ import ru.lazarus.subi.domain.model.Track
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
+    waveViewModel: MyWaveViewModel = hiltViewModel(),
     onAlbumClick: ((Album) -> Unit)? = null,
     onTrackClick: ((Track) -> Unit)? = null,
     onPlaylistClick: ((Playlist) -> Unit)? = null,
@@ -87,6 +92,8 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sectionSettings by viewModel.sectionSettings.collectAsStateWithLifecycle()
+    val username by viewModel.username.collectAsStateWithLifecycle()
+    val homeOrder by viewModel.homeOrder.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     var sectionsSheetVisible by remember { mutableStateOf(false) }
     val playAlbum = onAlbumClick ?: { album: Album -> viewModel.playAlbum(album) }
@@ -103,123 +110,198 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-    PullToRefreshBox(
-        isRefreshing = state.refreshing,
-        onRefresh = viewModel::refresh,
-        indicator = {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(36.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state.refreshing) {
-                    CircularProgressIndicator()
-                }
-            }
-        },
-    ) {
-        when {
-            state.loading -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                items(6) {
-                    SectionHeaderSkeleton()
-                    AlbumCardRowSkeleton()
-                }
-            }
-
-            state.error != null && state.sections.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.error ?: "Ошибка", color = MaterialTheme.colorScheme.error)
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Повторить")
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = {
+                viewModel.refresh()
+                waveViewModel.refresh()
+            },
+            indicator = {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.refreshing) {
+                        CircularProgressIndicator()
                     }
                 }
-            }
+            },
+        ) {
+            when {
+                state.loading -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    items(6) {
+                        SectionHeaderSkeleton()
+                        AlbumCardRowSkeleton()
+                    }
+                }
 
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                item(key = "random_artist") {
-                    val card by viewModel.randomArtistCard.collectAsStateWithLifecycle()
-                    RandomArtistCardView(
-                        artist = card,
-                        artworkUrl = { id -> viewModel.coverArtUrl(id) },
-                        onClick = { card?.let { current -> onRandomArtistClick(current.id) } },
-                        onRoll = viewModel::rollRandomArtist,
-                    )
-                }
-                item(key = "snippets") {
-                    SnippetCard(onClick = onSnippetsClick)
-                }
-                items(state.sections, key = { it.type.javaClass.name }) { section ->
-                    HomeSectionView(
-                        section = section,
-                        artworkUrl = { id -> viewModel.coverArtUrl(id) },
-                        onAlbumClick = playAlbum,
-                        onTrackClick = playTrack,
-                        onPlaylistClick = playPlaylist,
-                        onAllClick = { onAllClick?.invoke(section.type) },
-                        onAlbumLongClick = { album ->
-                            albumActions = AlbumActionTarget(
-                                id = album.id,
-                                title = album.name,
-                                starred = album.starred != null,
-                            )
-                        },
-                    )
-                }
-                item {
-                    OutlinedButton(
-                        onClick = { sectionsSheetVisible = true },
-                        modifier = Modifier.fillMaxWidth(),
+                else -> {
+                    val sectionsByKey = state.sections.associateBy { it.type.javaClass.simpleName }
+                    val disabledHomeSections = sectionSettings
+                        .filter { !it.enabled }
+                        .map { it.typeName }
+                        .toSet()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        Icon(
-                            Icons.Filled.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.home_customize))
+                        // Ошибка каталога не скрывает офлайн-элементы: волна
+                        // работает на скачанном избранном и без сервера
+                        if (state.error != null) {
+                            item(key = "error") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(state.error ?: "Ошибка", color = MaterialTheme.colorScheme.error)
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.refresh()
+                                            waveViewModel.refresh()
+                                        },
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.retry))
+                                    }
+                                }
+                            }
+                        }
+
+                        homeOrder.forEach { key ->
+                            if (key in disabledHomeSections) return@forEach
+                            when (key) {
+                                "greeting" -> item(key = key) {
+                                    HomeGreeting(username = username)
+                                }
+
+                                "my_wave" -> item(key = key) {
+                                    MyWaveCard(viewModel = waveViewModel)
+                                }
+
+                                "snippets" -> item(key = key) {
+                                    SnippetCard(onClick = onSnippetsClick)
+                                }
+
+                                "random_artist" -> item(key = key) {
+                                    val card by viewModel.randomArtistCard.collectAsStateWithLifecycle()
+                                    RandomArtistCardView(
+                                        artist = card,
+                                        artworkUrl = { id -> viewModel.coverArtUrl(id) },
+                                        onClick = { card?.let { current -> onRandomArtistClick(current.id) } },
+                                        onRoll = viewModel::rollRandomArtist,
+                                    )
+                                }
+
+                                else -> sectionsByKey[key]?.let { section ->
+                                    item(key = key) {
+                                        HomeSectionView(
+                                            section = section,
+                                            artworkUrl = { id -> viewModel.coverArtUrl(id) },
+                                            onAlbumClick = playAlbum,
+                                            onTrackClick = playTrack,
+                                            onPlaylistClick = playPlaylist,
+                                            onAllClick = { onAllClick?.invoke(section.type) },
+                                            onAlbumLongClick = { album ->
+                                                albumActions = AlbumActionTarget(
+                                                    id = album.id,
+                                                    title = album.name,
+                                                    starred = album.starred != null,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "customize") {
+                            OutlinedButton(
+                                onClick = { sectionsSheetVisible = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(stringResource(R.string.home_customize))
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-    albumActions?.let { target ->
-        AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
-    }
+        albumActions?.let { target ->
+            AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
+        }
 
-    // Настройка состава главной — в MVP только выключение секций (docs/UX.md §2.1)
-    if (sectionsSheetVisible) {
-        ModalBottomSheet(onDismissRequest = { sectionsSheetVisible = false }) {
-            Text(
-                text = stringResource(R.string.home_customize),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            sectionSettings.forEach { setting ->
-                ListItem(
-                    headlineContent = { Text(setting.title) },
-                    trailingContent = {
-                        Switch(
-                            checked = setting.enabled,
-                            onCheckedChange = {
-                                viewModel.setSectionEnabled(setting.typeName, it)
+        // Настройка состава главной — в MVP только выключение секций (docs/UX.md §2.1)
+        if (sectionsSheetVisible) {
+            ModalBottomSheet(onDismissRequest = { sectionsSheetVisible = false }) {
+                Text(
+                    text = stringResource(R.string.home_customize),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                // Порядок элементов: стрелки вверх/вниз; список прокручивается целиком
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    itemsIndexed(sectionSettings, key = { _, setting -> setting.key }) { index, setting ->
+                        ListItem(
+                            headlineContent = { Text(setting.title) },
+                            leadingContent = {
+                                Column {
+                                    IconButton(
+                                        onClick = {
+                                            val current = homeOrder.toMutableList()
+                                            if (index > 0 && index < current.size) {
+                                                java.util.Collections.swap(current, index - 1, index)
+                                                viewModel.setHomeOrder(current)
+                                            }
+                                        },
+                                        enabled = index > 0,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ArrowDropUp,
+                                            contentDescription = stringResource(R.string.home_move_up),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val current = homeOrder.toMutableList()
+                                            if (index < current.size - 1) {
+                                                java.util.Collections.swap(current, index, index + 1)
+                                                viewModel.setHomeOrder(current)
+                                            }
+                                        },
+                                        enabled = index < sectionSettings.lastIndex,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ArrowDropDown,
+                                            contentDescription = stringResource(R.string.home_move_down),
+                                        )
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = setting.enabled,
+                                    onCheckedChange = {
+                                        viewModel.setSectionEnabled(setting.typeName, it)
+                                    },
+                                )
                             },
                         )
-                    },
-                )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(24.dp))
         }
-    }
     }
 }
 
@@ -298,7 +380,7 @@ private fun SnippetCard(onClick: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(64.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
@@ -307,7 +389,7 @@ private fun SnippetCard(onClick: () -> Unit) {
                     Icons.Filled.PlayArrow,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(36.dp),
                 )
             }
             Spacer(Modifier.size(12.dp))
@@ -327,6 +409,10 @@ private fun SnippetCard(onClick: () -> Unit) {
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = stringResource(R.string.home_snippets_title),
+                // По аналогии с «Случайным исполнителем»: у него иконка лежит
+                // в IconButton (48.dp) и отстоит от края карточки на 24.dp —
+                // здесь компенсируем те же 12.dp внутреннего отступа
+                modifier = Modifier.padding(end = 12.dp),
             )
         }
     }

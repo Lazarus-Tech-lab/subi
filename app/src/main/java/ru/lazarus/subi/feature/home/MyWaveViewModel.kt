@@ -1,0 +1,175 @@
+package ru.lazarus.subi.feature.home
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import ru.lazarus.subi.domain.model.PlaybackTrack
+import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.CatalogRepository
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.service.PlayerController
+import ru.lazarus.subi.subsonic.Song
+import javax.inject.Inject
+
+/** Состояние компонента «Моя волна» (docs/UX.md §2.1). */
+data class MyWaveUiState(
+    val loading: Boolean = true,
+    /** Сервер недоступен — можем использовать только скачанное избранное. */
+    val offline: Boolean = false,
+    val genres: List<String> = emptyList(),
+    val selectedGenre: String? = null,
+    val selectedPreset: WavePreset = WavePreset.FAVORITES,
+    /** Волна уже запущена — в UI показываем, что играет. */
+    val started: Boolean = false,
+    val error: String? = null,
+)
+
+/**
+ * «Моя волна»: очереди из избранного с подпиткой с сервера.
+ *
+ * Жанры считаются по тегам избранных треков (топ-4). Если сервер
+ * недоступен, волна строится только из скачанных лайкнутых треков;
+ * жанров в этом случае нет — у кэша их нет в БД.
+ */
+@HiltViewModel
+class MyWaveViewModel
+@Inject
+constructor(
+    private val catalog: CatalogRepository,
+    private val musicCache: MusicCacheRepository,
+    private val playerController: PlayerController,
+) : ViewModel() {
+    private val _state = MutableStateFlow(MyWaveUiState())
+    val state: StateFlow<MyWaveUiState> = _state.asStateFlow()
+
+    /** Избранные треки с сервера или converted из локального кэша. */
+    private var starred: List<Song> = emptyList()
+    private var playJob: Job? = null
+    private val artistCache = mutableMapOf<String, List<PlaybackTrack>>()
+
+    init {
+        refresh()
+    }
+
+    /** Перечитать избранное и жанры (в том числе по pull-to-refresh главной). */
+    fun refresh() {
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            val cached =
+                runCatching {
+                    musicCache.cachedTracks().first().filter { it.starred }.map { it.toSong() }
+                }.getOrDefault(emptyList())
+            val fromServer = runCatching { catalog.getStarred2().song }.getOrNull()
+            starred = fromServer ?: cached
+            val genres = if (fromServer != null) WaveQueue.topGenres(fromServer) else emptyList()
+            val genre = _state.value.selectedGenre?.takeIf { it in genres }
+            _state.update {
+                it.copy(
+                    loading = false,
+                    offline = fromServer == null,
+                    genres = genres,
+                    selectedGenre = genre,
+                )
+            }
+        }
+    }
+
+    /** Выбрать пресет и сразу начать воспроизведение. */
+    fun selectPreset(preset: WavePreset) {
+        _state.update { it.copy(selectedPreset = preset) }
+        play()
+    }
+
+    /** Выбрать жанр (null — все) и сразу пересобрать волну. */
+    fun selectGenre(genre: String?) {
+        _state.update { it.copy(selectedGenre = genre) }
+        play()
+    }
+
+    private fun play() {
+        playJob?.cancel()
+        playJob =
+            viewModelScope.launch {
+                _state.update { it.copy(loading = true, error = null, started = false) }
+                val current = _state.value
+                val songs = WaveQueue.byGenre(starred, current.selectedGenre)
+                val queue =
+                    runCatching {
+                        buildQueue(current.selectedPreset, songs, current.offline, current.selectedGenre)
+                    }.onFailure { Log.w("SubiWave", "Очередь волны: ${it.message}") }.getOrNull()
+                if (queue.isNullOrEmpty()) {
+                    _state.update {
+                        it.copy(loading = false, error = "Нет треков для волны — проверьте избранное")
+                    }
+                    return@launch
+                }
+                playerController.play(queue)
+                _state.update { it.copy(loading = false, started = true) }
+            }
+    }
+
+    private suspend fun buildQueue(
+        preset: WavePreset,
+        songs: List<Song>,
+        offline: Boolean,
+        genre: String?,
+    ): List<PlaybackTrack> = when (preset) {
+        WavePreset.FAVORITES -> WaveQueue.favorites(songs)
+
+        WavePreset.RANDOM_ARTIST -> {
+            val artist = randomArtist(songs)
+            val own = songs.filter { it.artist.equals(artist, ignoreCase = true) }
+            WaveQueue.mix(own, if (artist == null || offline) emptyList() else topFor(artist, 20))
+        }
+
+        WavePreset.MIX -> {
+            val artists = artists(songs).shuffled().take(3)
+            val popular = if (offline) emptyList() else artists.flatMap { topFor(it, 10) }
+            WaveQueue.mix(songs, popular)
+        }
+
+        WavePreset.THREE_PLUS_ONE -> {
+            val groups = (songs.size + WaveQueue.GROUP_SIZE - 1) / WaveQueue.GROUP_SIZE
+            val fresh =
+                if (offline) {
+                    emptyList()
+                } else {
+                    runCatching {
+                        catalog.getRandomSongs(size = groups, genre = genre).song.map { it.toPlaybackTrack() }
+                    }.getOrDefault(emptyList())
+                }
+            WaveQueue.threePlusOne(songs, fresh)
+        }
+    }
+
+    private fun artists(songs: List<Song>): List<String> = songs.mapNotNull { it.artist?.trim()?.takeIf(String::isNotBlank) }.distinct()
+
+    private fun randomArtist(songs: List<Song>): String? = artists(songs).shuffled().firstOrNull()
+
+    /** Популярные треки исполнителя; ответ кэшируется на время жизни экрана. */
+    private suspend fun topFor(
+        artist: String,
+        count: Int,
+    ): List<PlaybackTrack> = artistCache[artist]
+        ?: runCatching { catalog.getTopSongs(artist, count).song.map { it.toPlaybackTrack() } }
+            .getOrDefault(emptyList())
+            .also { artistCache[artist] = it }
+
+    private fun PlaybackTrack.toSong() = Song(
+        id = id,
+        title = title,
+        album = album,
+        artist = artist,
+        coverArt = coverArt,
+        duration = durationSec,
+        starred = if (starred) "1" else null,
+    )
+}

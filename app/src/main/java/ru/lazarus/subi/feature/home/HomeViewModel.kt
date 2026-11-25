@@ -23,6 +23,7 @@ import ru.lazarus.subi.domain.model.HomeSectionType
 import ru.lazarus.subi.domain.model.Playlist
 import ru.lazarus.subi.domain.model.Track
 import ru.lazarus.subi.domain.model.toPlaybackTrack
+import ru.lazarus.subi.domain.repository.AuthRepository
 import ru.lazarus.subi.service.PlayerController
 import javax.inject.Inject
 
@@ -46,17 +47,31 @@ data class HomeSectionSetting(
     val typeName: String,
     val title: String,
     val enabled: Boolean,
+    val key: String = typeName,
 )
 
 /** Разделы, которые можно выключить (docs/UX.md §2.1, MVP). */
-private val sectionCatalog = listOf(
-    "RecentlyPlayed" to "Недавно прослушанные",
-    "RecentlyAdded" to "Недавно добавленные",
-    "MostPlayed" to "Популярные альбомы",
-    "RandomSongs" to "Случайные треки",
-    "Playlists" to "Плейлисты",
-    "Starred" to "Избранное",
-)
+private val sectionCatalog =
+    listOf(
+        "RecentlyPlayed" to "Недавно прослушанные",
+        "RecentlyAdded" to "Недавно добавленные",
+        "MostPlayed" to "Популярные альбомы",
+        "RandomSongs" to "Случайные треки",
+        "Playlists" to "Плейлисты",
+        "Starred" to "Избранное",
+    )
+
+/** Все элементы главной в порядке по умолчанию (для настроек и сортировки). */
+val HOME_ELEMENTS =
+    listOf(
+        "greeting" to "Приветствие",
+        "my_wave" to "Моя волна",
+        "snippets" to "Сниппеты",
+        "random_artist" to "Случайный исполнитель",
+    ) + sectionCatalog
+
+/** Порядок элементов по умолчанию. */
+val HOME_ORDER_DEFAULT = HOME_ELEMENTS.map { it.first }
 
 /**
  * Главная страница — секции-карусели по образцу Wavio.
@@ -66,15 +81,23 @@ private val sectionCatalog = listOf(
  * то, что удалось загрузить (offline-first по docs/ARCHITECTURE.md §4.1).
  */
 @HiltViewModel
-class HomeViewModel @Inject constructor(
+class HomeViewModel
+@Inject
+constructor(
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val settingsStore: SettingsStore,
     private val coverArtResolver: CoverArtResolver,
+    authRepository: AuthRepository,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    /** Имя пользователя для приветствия на главной (docs/UX.md §2.1). */
+    val username: StateFlow<String?> =
+        authRepository.session
+            .map { it?.username }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Карточка «Случайный исполнитель» — по образцу Aonsoku. */
     private val _randomArtistCard = MutableStateFlow<RandomArtistCard?>(null)
@@ -86,19 +109,47 @@ class HomeViewModel @Inject constructor(
      */
     private var artistPool: List<ru.lazarus.subi.subsonic.Artist>? = null
 
-    /** Состояние переключателей «какие разделы показывать». */
-    val sectionSettings: StateFlow<List<HomeSectionSetting>> =
-        settingsStore.settings.map { prefs ->
-            sectionCatalog.map { (name, title) ->
-                HomeSectionSetting(name, title, name !in prefs.disabledHomeSections)
-            }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
-        )
+    /** Порядок элементов главной (после перестановок в настройках). */
+    val homeOrder: StateFlow<List<String>> =
+        settingsStore.settings
+            .map { prefs ->
+                val saved = prefs.homeOrder
+                if (saved.isEmpty()) {
+                    HOME_ORDER_DEFAULT
+                } else {
+                    saved + HOME_ORDER_DEFAULT.filter { it !in saved }
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HOME_ORDER_DEFAULT)
 
-    init { refresh() }
+    /** Настройки элементов — в том же порядке, в каком они идут на главной. */
+    val sectionSettings: StateFlow<List<HomeSectionSetting>> =
+        settingsStore.settings
+            .map { prefs ->
+                val order =
+                    if (prefs.homeOrder.isEmpty()) {
+                        HOME_ORDER_DEFAULT
+                    } else {
+                        prefs.homeOrder + HOME_ORDER_DEFAULT.filter { it !in prefs.homeOrder }
+                    }
+                order.mapNotNull { key ->
+                    HOME_ELEMENTS.firstOrNull { it.first == key }?.let { (_, title) ->
+                        HomeSectionSetting(
+                            typeName = key,
+                            key = key,
+                            title = title,
+                            enabled = key !in prefs.disabledHomeSections,
+                        )
+                    }
+                }
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    init {
+        refresh()
+    }
 
     /** Загрузить/обновить секции. Динамические секции при обновлении перемешиваются. */
     fun refresh() {
@@ -114,29 +165,38 @@ class HomeViewModel @Inject constructor(
 
             val sections = mutableListOf<HomeSection>()
             val disabled = settingsStore.settings.first().disabledHomeSections
-            suspend fun add(type: HomeSectionType, title: String, block: suspend () -> List<Any>) {
+
+            suspend fun add(
+                type: HomeSectionType,
+                title: String,
+                block: suspend () -> List<Any>,
+            ) {
                 // Пользователь мог выключить секцию на экране «Настроить главную»
                 if (type::class.simpleName in disabled) return
-                val items = try {
-                    block()
-                } catch (e: Exception) {
-                    android.util.Log.e("SubiHome", "Секция «$title» не загружена: ${e.message}")
-                    return
-                }
+                val items =
+                    try {
+                        block()
+                    } catch (e: Exception) {
+                        android.util.Log.e("SubiHome", "Секция «$title» не загружена: ${e.message}")
+                        return
+                    }
                 if (items.isEmpty()) return
-                val content = when (items.first()) {
-                    is Album -> HomeSectionContent.Albums(items.filterIsInstance<Album>())
-                    is Track -> HomeSectionContent.Tracks(items.filterIsInstance<Track>())
-                    is Playlist -> HomeSectionContent.Playlists(items.filterIsInstance<Playlist>())
-                    else -> return
-                }
-                sections += HomeSection(
-                    type = type,
-                    title = title,
-                    content = content,
-                    dynamic = type == HomeSectionType.MostPlayed ||
-                        type == HomeSectionType.RandomSongs,
-                )
+                val content =
+                    when (items.first()) {
+                        is Album -> HomeSectionContent.Albums(items.filterIsInstance<Album>())
+                        is Track -> HomeSectionContent.Tracks(items.filterIsInstance<Track>())
+                        is Playlist -> HomeSectionContent.Playlists(items.filterIsInstance<Playlist>())
+                        else -> return
+                    }
+                sections +=
+                    HomeSection(
+                        type = type,
+                        title = title,
+                        content = content,
+                        dynamic =
+                        type == HomeSectionType.MostPlayed ||
+                            type == HomeSectionType.RandomSongs,
+                    )
             }
 
             add(HomeSectionType.RecentlyPlayed, "Недавно прослушанные") {
@@ -146,10 +206,18 @@ class HomeViewModel @Inject constructor(
                 client.getAlbumList2("newest", 12).album.map { it.toDomain() }
             }
             add(HomeSectionType.MostPlayed, "Популярные альбомы") {
-                client.getAlbumList2("frequent", 12).album.map { it.toDomain() }.shuffled()
+                client
+                    .getAlbumList2("frequent", 12)
+                    .album
+                    .map { it.toDomain() }
+                    .shuffled()
             }
             add(HomeSectionType.RandomSongs, "Случайные треки") {
-                client.getRandomSongs(20).song.map { it.toDomain() }.shuffled()
+                client
+                    .getRandomSongs(20)
+                    .song
+                    .map { it.toDomain() }
+                    .shuffled()
             }
             add(HomeSectionType.Playlists, "Плейлисты") {
                 client.getPlaylists().playlist.map { it.toDomain() }
@@ -171,13 +239,15 @@ class HomeViewModel @Inject constructor(
             rollRandomArtist()
 
             // Кладём обложки ленты в постоянный кэш — офлайн каталог без картинок
-            val coverIds = sections.flatMap { section ->
-                when (val content = section.content) {
-                    is HomeSectionContent.Albums -> content.items.map { it.coverArt }
-                    is HomeSectionContent.Tracks -> content.items.map { it.coverArt }
-                    is HomeSectionContent.Playlists -> content.items.map { it.coverArt }
-                }
-            }.distinct()
+            val coverIds =
+                sections
+                    .flatMap { section ->
+                        when (val content = section.content) {
+                            is HomeSectionContent.Albums -> content.items.map { it.coverArt }
+                            is HomeSectionContent.Tracks -> content.items.map { it.coverArt }
+                            is HomeSectionContent.Playlists -> content.items.map { it.coverArt }
+                        }
+                    }.distinct()
             viewModelScope.launch(Dispatchers.IO) {
                 coverIds.forEach { coverArtResolver.ensure(it) }
             }
@@ -217,8 +287,16 @@ class HomeViewModel @Inject constructor(
             .getOrNull()
     }
 
+    /** Сохранить порядок элементов главной (после перетаскивания). */
+    fun setHomeOrder(order: List<String>) {
+        viewModelScope.launch { settingsStore.setHomeOrder(order) }
+    }
+
     /** Включить/выключить секцию главной и сразу обновить ленту. */
-    fun setSectionEnabled(typeName: String, enabled: Boolean) {
+    fun setSectionEnabled(
+        typeName: String,
+        enabled: Boolean,
+    ) {
         viewModelScope.launch {
             settingsStore.setHomeSectionEnabled(typeName, enabled)
             refresh()
@@ -226,14 +304,19 @@ class HomeViewModel @Inject constructor(
     }
 
     /** URL обложки для Coil — без подписи, ключ кэша стабилен. */
-    fun coverArtUrl(id: String?, size: Int? = 300): String? =
-        coverArtResolver.model(id, size ?: 300)
+    fun coverArtUrl(
+        id: String?,
+        size: Int? = 300,
+    ): String? = coverArtResolver.model(id, size ?: 300)
 
     /** Воспроизвести альбом целиком. */
     fun playAlbum(album: Album) {
         viewModelScope.launch {
             runCatching {
-                clientFactory.get()?.getAlbum(album.id)?.song
+                clientFactory
+                    .get()
+                    ?.getAlbum(album.id)
+                    ?.song
                     ?.map { it.toPlaybackTrack() }
                     ?.let { playerController.play(it) }
             }
@@ -247,7 +330,10 @@ class HomeViewModel @Inject constructor(
     fun playPlaylist(playlist: Playlist) {
         viewModelScope.launch {
             runCatching {
-                clientFactory.get()?.getPlaylist(playlist.id)?.entry
+                clientFactory
+                    .get()
+                    ?.getPlaylist(playlist.id)
+                    ?.entry
                     ?.map { it.toPlaybackTrack() }
                     ?.let { playerController.play(it) }
             }
