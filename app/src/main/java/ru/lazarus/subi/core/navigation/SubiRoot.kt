@@ -68,7 +68,7 @@ import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
 import ru.lazarus.subi.feature.artist.ArtistScreen
-import ru.lazarus.subi.feature.genre.GenreAlbumsScreen
+import ru.lazarus.subi.feature.genre.GenreArtistsScreen
 import ru.lazarus.subi.feature.genre.GenresScreen
 import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.home.HomeViewModel
@@ -539,9 +539,9 @@ private fun SubiNavGraph(
             Routes.GENRE_ALBUMS,
             arguments = listOf(navArgument("genre") { nullable = true }),
         ) { entry ->
-            GenreAlbumsScreen(
+            GenreArtistsScreen(
                 onBack = { navController.popBackStack() },
-                onAlbumClick = { album -> navController.navigate(Routes.album(album.id)) },
+                onArtistClick = { artistId -> navController.navigate(Routes.artist(artistId)) },
             )
         }
 

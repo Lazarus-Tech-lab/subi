@@ -2,6 +2,7 @@ package ru.lazarus.subi.feature.genre
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import ru.lazarus.subi.domain.model.Album
 import ru.lazarus.subi.subsonic.Song
 
 /** Жанры считаются только из избранных треков, без внешних сервисов. */
@@ -32,6 +33,25 @@ class GenreStatsTest {
                 Song(id = "s3", title = "3", genre = " Rock "),
             )
         assertEquals(listOf(UserGenre("Rock", 1)), GenreStats.topGenres(songs))
+    }
+
+    @Test
+    fun `исполнители жанра объединяются по имени и сортируются по числу альбомов`() {
+        val albums =
+            listOf(
+                Album(id = "a1", name = "A", artist = "Битлз", artistId = "ar1", coverArt = "c1"),
+                Album(id = "a2", name = "B", artist = "Битлз", artistId = "ar1"),
+                Album(id = "a3", name = "C", artist = "Роллинг Стоунз", artistId = "ar2"),
+                Album(id = "a4", name = "D", artist = null),
+            )
+
+        assertEquals(
+            listOf(
+                GenreArtist(id = "ar1", name = "Битлз", albumCount = 2, coverArt = "c1"),
+                GenreArtist(id = "ar2", name = "Роллинг Стоунз", albumCount = 1, coverArt = null),
+            ),
+            GenreStats.artistsFromAlbums(albums),
+        )
     }
 
     @Test

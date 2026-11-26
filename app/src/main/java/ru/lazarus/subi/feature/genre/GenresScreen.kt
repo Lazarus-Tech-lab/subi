@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +52,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AdaptiveMetrics
-import ru.lazarus.subi.core.ui.AlbumCard
+import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.core.ui.SectionHeader
 import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.Album
@@ -226,13 +229,13 @@ fun GenresScreen(
     }
 }
 
-/** Альбомы выбранного жанра. */
+/** Исполнители выбранного жанра — список, не сетка. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GenreAlbumsScreen(
+fun GenreArtistsScreen(
     onBack: () -> Unit,
-    onAlbumClick: (Album) -> Unit,
-    viewModel: GenreAlbumsViewModel = hiltViewModel(),
+    onArtistClick: (String) -> Unit,
+    viewModel: GenreArtistsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
@@ -250,7 +253,7 @@ fun GenreAlbumsScreen(
         Box(
             modifier =
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
-                .widthIn(max = 1100.dp)
+                .widthIn(max = 840.dp)
                 .wrapContentWidth(Alignment.CenterHorizontally),
         ) {
             when {
@@ -266,23 +269,45 @@ fun GenreAlbumsScreen(
                     }
                 }
 
-                state.albums.isEmpty() -> Text(
-                    text = stringResource(R.string.genres_empty),
+                state.artists.isEmpty() -> Text(
+                    text = stringResource(R.string.genre_artists_empty),
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 140.dp),
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(state.albums, key = { it.id }) { album ->
-                        AlbumCard(
-                            album = album,
-                            onAlbumClick = onAlbumClick,
-                            artworkUrl = album.coverArt,
-                        )
+                    items(state.artists, key = { it.id }) { artist ->
+                        Card(
+                            onClick = { onArtistClick(artist.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AlbumArt(
+                                    model = artist.coverArt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = artist.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.genre_albums_count, artist.albumCount),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

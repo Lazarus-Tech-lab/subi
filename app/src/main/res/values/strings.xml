@@ -77,6 +77,8 @@
     <string name="genre_tracks_count">%d треков</string>
     <string name="genres_search">Поиск жанра</string>
     <string name="genres_empty">Жанры не найдены</string>
+    <string name="genre_artists_empty">Исполнители не найдены</string>
+    <string name="genre_albums_count">%d альбомов</string>
     <string name="home_refresh">Обновить</string>
     <string name="home_songs_count">%d треков</string>
     <string name="home_duration_formatted">%s</string>
