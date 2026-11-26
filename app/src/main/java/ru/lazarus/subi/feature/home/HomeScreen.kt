@@ -77,6 +77,8 @@ import ru.lazarus.subi.domain.model.Playlist
 import ru.lazarus.subi.domain.model.Track
 import ru.lazarus.subi.feature.album.AlbumActionTarget
 import ru.lazarus.subi.feature.album.AlbumActionsSheet
+import ru.lazarus.subi.feature.genre.GenresCarousel
+import ru.lazarus.subi.feature.genre.GenresViewModel
 
 /**
  * Экран «Главная» (docs/UX.md §2.1): секции-карусели по образцу Wavio.
@@ -87,12 +89,15 @@ import ru.lazarus.subi.feature.album.AlbumActionsSheet
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     waveViewModel: MyWaveViewModel = hiltViewModel(),
+    genreViewModel: GenresViewModel = hiltViewModel(),
     onAlbumClick: ((Album) -> Unit)? = null,
     onTrackClick: ((Track) -> Unit)? = null,
     onPlaylistClick: ((Playlist) -> Unit)? = null,
     onAllClick: ((HomeSectionType) -> Unit)? = null,
     onRandomArtistClick: (String) -> Unit = {},
     onSnippetsClick: () -> Unit = {},
+    onGenresAll: () -> Unit = {},
+    onGenreClick: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val metrics = rememberAdaptiveMetrics()
@@ -184,6 +189,15 @@ fun HomeScreen(
                             when (key) {
                                 "greeting" -> item(key = key) {
                                     HomeGreeting(username = username)
+                                }
+
+                                "genres" -> item(key = key) {
+                                    GenresCarousel(
+                                        viewModel = genreViewModel,
+                                        metrics = metrics,
+                                        onAllClick = onGenresAll,
+                                        onGenreClick = onGenreClick,
+                                    )
                                 }
 
                                 "my_wave" -> item(key = key) {

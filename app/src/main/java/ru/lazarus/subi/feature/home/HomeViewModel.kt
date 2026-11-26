@@ -68,6 +68,7 @@ val HOME_ELEMENTS =
         "my_wave" to "Моя волна",
         "snippets" to "Сниппеты",
         "random_artist" to "Случайный исполнитель",
+        "genres" to "Жанры",
     ) + sectionCatalog
 
 /** Порядок элементов по умолчанию. */
@@ -113,25 +114,14 @@ constructor(
     val homeOrder: StateFlow<List<String>> =
         settingsStore.settings
             .map { prefs ->
-                val saved = prefs.homeOrder
-                if (saved.isEmpty()) {
-                    HOME_ORDER_DEFAULT
-                } else {
-                    saved + HOME_ORDER_DEFAULT.filter { it !in saved }
-                }
+                homeOrderWithDefaults(prefs.homeOrder)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HOME_ORDER_DEFAULT)
 
     /** Настройки элементов — в том же порядке, в каком они идут на главной. */
     val sectionSettings: StateFlow<List<HomeSectionSetting>> =
         settingsStore.settings
             .map { prefs ->
-                val order =
-                    if (prefs.homeOrder.isEmpty()) {
-                        HOME_ORDER_DEFAULT
-                    } else {
-                        prefs.homeOrder + HOME_ORDER_DEFAULT.filter { it !in prefs.homeOrder }
-                    }
-                order.mapNotNull { key ->
+                homeOrderWithDefaults(prefs.homeOrder).mapNotNull { key ->
                     HOME_ELEMENTS.firstOrNull { it.first == key }?.let { (_, title) ->
                         HomeSectionSetting(
                             typeName = key,

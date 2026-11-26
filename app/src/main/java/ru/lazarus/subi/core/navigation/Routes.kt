@@ -1,5 +1,7 @@
 package ru.lazarus.subi.core.navigation
 
+import android.net.Uri
+
 /** Маршруты навигации (MVP: вход, три таба; детальные экраны — Фазы 2+). */
 object Routes {
     const val LOGIN = "login"
@@ -16,6 +18,8 @@ object Routes {
     const val ALBUM = "album/{albumId}"
     const val PLAYLIST = "playlist/{playlistId}"
     const val SECTION = "section/{sectionType}"
+    const val GENRES = "genres"
+    const val GENRE_ALBUMS = "genre_albums/{genre}"
 
     fun artist(artistId: String) = "artist/$artistId"
 
@@ -26,4 +30,6 @@ object Routes {
     fun playlist(playlistId: String) = "playlist/$playlistId"
 
     fun section(type: String) = "section/$type"
+
+    fun genreAlbums(genre: String) = "genre_albums/${Uri.encode(genre)}"
 }

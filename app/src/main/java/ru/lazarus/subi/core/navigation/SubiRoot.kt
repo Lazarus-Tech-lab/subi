@@ -68,6 +68,8 @@ import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
 import ru.lazarus.subi.feature.artist.ArtistScreen
+import ru.lazarus.subi.feature.genre.GenreAlbumsScreen
+import ru.lazarus.subi.feature.genre.GenresScreen
 import ru.lazarus.subi.feature.home.HomeScreen
 import ru.lazarus.subi.feature.home.HomeViewModel
 import ru.lazarus.subi.feature.home.SectionListScreen
@@ -460,6 +462,8 @@ private fun SubiNavGraph(
                 // исполнителя в режиме random (кнопка «Далее»)
                 onRandomArtistClick = { navController.navigate(Routes.randomArtist(it)) },
                 onSnippetsClick = onSnippetsOpen,
+                onGenresAll = { navController.navigate(Routes.GENRES) },
+                onGenreClick = { genre -> navController.navigate(Routes.genreAlbums(genre)) },
             )
         }
         composable(Routes.SEARCH) {
@@ -525,6 +529,22 @@ private fun SubiNavGraph(
                 onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
             )
         }
+        composable(Routes.GENRES) {
+            GenresScreen(
+                onBack = { navController.popBackStack() },
+                onGenreClick = { genre -> navController.navigate(Routes.genreAlbums(genre)) },
+            )
+        }
+        composable(
+            Routes.GENRE_ALBUMS,
+            arguments = listOf(navArgument("genre") { nullable = true }),
+        ) { entry ->
+            GenreAlbumsScreen(
+                onBack = { navController.popBackStack() },
+                onAlbumClick = { album -> navController.navigate(Routes.album(album.id)) },
+            )
+        }
+
         composable(Routes.PROFILE) {
             ProfileScreen(
                 onBack = { navController.popBackStack() },
