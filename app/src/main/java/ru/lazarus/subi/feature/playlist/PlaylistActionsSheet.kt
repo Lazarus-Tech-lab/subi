@@ -14,7 +14,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import ru.lazarus.subi.R
 /** Id плейлиста для контекстного меню. */
 data class PlaylistActionTarget(val id: String, val title: String)
 
@@ -33,8 +35,8 @@ fun PlaylistActionsSheet(
         )
         ListItem(
             leadingContent = { Icon(Icons.Filled.Download, contentDescription = null) },
-            headlineContent = { Text("Скачать плейлист") },
-            supportingContent = { Text("Все треки в офлайн-кэш") },
+            headlineContent = { Text(stringResource(R.string.playlist_download)) },
+            supportingContent = { Text(stringResource(R.string.download_all_tracks)) },
             modifier = Modifier.clickable {
                 onDownload()
                 onDismiss()

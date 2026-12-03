@@ -1,8 +1,10 @@
 package ru.lazarus.subi.feature.home
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,10 +15,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.data.image.PlaylistCoverStore
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.Album
+import ru.lazarus.subi.domain.model.CrossfadeSource
 import ru.lazarus.subi.domain.model.HomeSection
 import ru.lazarus.subi.domain.model.HomeSectionContent
 import ru.lazarus.subi.domain.model.HomeSectionType
@@ -33,6 +38,8 @@ data class HomeUiState(
     val refreshing: Boolean = false,
     val sections: List<HomeSection> = emptyList(),
     val error: String? = null,
+    /** Фраза приветствия — меняется только при полном обновлении экрана. */
+    val greetingRes: Int = randomGreetingRes(),
 )
 
 /** Карточка «Случайный исполнитель» на главной (меняется каждые несколько секунд). */
@@ -51,28 +58,27 @@ data class HomeSectionSetting(
 )
 
 /** Разделы, которые можно выключить (docs/UX.md §2.1, MVP). */
-private val sectionCatalog =
-    listOf(
-        "RecentlyPlayed" to "Недавно прослушанные",
-        "RecentlyAdded" to "Недавно добавленные",
-        "MostPlayed" to "Популярные альбомы",
-        "RandomSongs" to "Случайные треки",
-        "Playlists" to "Плейлисты",
-        "Starred" to "Избранное",
-    )
+private val SECTION_KEYS =
+    listOf("RecentlyPlayed", "RecentlyAdded", "MostPlayed", "RandomSongs", "Playlists", "Starred")
 
 /** Все элементы главной в порядке по умолчанию (для настроек и сортировки). */
-val HOME_ELEMENTS =
-    listOf(
-        "greeting" to "Приветствие",
-        "my_wave" to "Моя волна",
-        "snippets" to "Сниппеты",
-        "random_artist" to "Случайный исполнитель",
-        "genres" to "Жанры",
-    ) + sectionCatalog
+val HOME_ORDER_DEFAULT =
+    listOf("greeting", "my_wave", "snippets", "random_artist", "genres") + SECTION_KEYS
 
-/** Порядок элементов по умолчанию. */
-val HOME_ORDER_DEFAULT = HOME_ELEMENTS.map { it.first }
+/** Заголовки элементов главной — локализуются через ресурсы. */
+fun homeElements(context: Context): List<Pair<String, String>> = listOf(
+    "greeting" to context.getString(R.string.home_element_greeting),
+    "my_wave" to context.getString(R.string.home_element_my_wave),
+    "snippets" to context.getString(R.string.home_element_snippets),
+    "random_artist" to context.getString(R.string.home_element_random_artist),
+    "genres" to context.getString(R.string.home_genres),
+    "RecentlyPlayed" to context.getString(R.string.home_recently_played),
+    "RecentlyAdded" to context.getString(R.string.home_recently_added),
+    "MostPlayed" to context.getString(R.string.home_most_played),
+    "RandomSongs" to context.getString(R.string.home_random_songs),
+    "Playlists" to context.getString(R.string.home_playlists),
+    "Starred" to context.getString(R.string.home_starred),
+)
 
 /**
  * Главная страница — секции-карусели по образцу Wavio.
@@ -85,10 +91,12 @@ val HOME_ORDER_DEFAULT = HOME_ELEMENTS.map { it.first }
 class HomeViewModel
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     private val clientFactory: SubsonicClientFactory,
     private val playerController: PlayerController,
     private val settingsStore: SettingsStore,
     private val coverArtResolver: CoverArtResolver,
+    private val playlistCovers: PlaylistCoverStore,
     authRepository: AuthRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
@@ -122,7 +130,7 @@ constructor(
         settingsStore.settings
             .map { prefs ->
                 homeOrderWithDefaults(prefs.homeOrder).mapNotNull { key ->
-                    HOME_ELEMENTS.firstOrNull { it.first == key }?.let { (_, title) ->
+                    homeElements(context).firstOrNull { it.first == key }?.let { (_, title) ->
                         HomeSectionSetting(
                             typeName = key,
                             key = key,
@@ -144,12 +152,12 @@ constructor(
     /** Загрузить/обновить секции. Динамические секции при обновлении перемешиваются. */
     fun refresh() {
         viewModelScope.launch {
-            _state.update { it.copy(refreshing = true, error = null) }
+            _state.update { it.copy(refreshing = true, error = null, greetingRes = randomGreetingRes()) }
             // Pull-to-refresh обновляет и каталог для карточки случайного исполнителя
             artistPool = null
             val client = clientFactory.get()
             if (client == null) {
-                _state.update { it.copy(loading = false, refreshing = false, error = "Сессия не найдена") }
+                _state.update { it.copy(loading = false, refreshing = false, error = context.getString(R.string.home_session_missing)) }
                 return@launch
             }
 
@@ -189,30 +197,30 @@ constructor(
                     )
             }
 
-            add(HomeSectionType.RecentlyPlayed, "Недавно прослушанные") {
+            add(HomeSectionType.RecentlyPlayed, context.getString(R.string.home_recently_played)) {
                 client.getAlbumList2("recent", 12).album.map { it.toDomain() }
             }
-            add(HomeSectionType.RecentlyAdded, "Недавно добавленные") {
+            add(HomeSectionType.RecentlyAdded, context.getString(R.string.home_recently_added)) {
                 client.getAlbumList2("newest", 12).album.map { it.toDomain() }
             }
-            add(HomeSectionType.MostPlayed, "Популярные альбомы") {
+            add(HomeSectionType.MostPlayed, context.getString(R.string.home_most_played)) {
                 client
                     .getAlbumList2("frequent", 12)
                     .album
                     .map { it.toDomain() }
                     .shuffled()
             }
-            add(HomeSectionType.RandomSongs, "Случайные треки") {
+            add(HomeSectionType.RandomSongs, context.getString(R.string.home_random_songs)) {
                 client
                     .getRandomSongs(20)
                     .song
                     .map { it.toDomain() }
                     .shuffled()
             }
-            add(HomeSectionType.Playlists, "Плейлисты") {
+            add(HomeSectionType.Playlists, context.getString(R.string.home_playlists)) {
                 client.getPlaylists().playlist.map { it.toDomain() }
             }
-            add(HomeSectionType.Starred, "Избранное") {
+            add(HomeSectionType.Starred, context.getString(R.string.home_starred)) {
                 client.getStarred2().album.map { it.toDomain() }
             }
 
@@ -221,7 +229,7 @@ constructor(
                     loading = false,
                     refreshing = false,
                     sections = sections,
-                    error = if (sections.isEmpty()) "Не удалось загрузить каталог" else null,
+                    error = if (sections.isEmpty()) context.getString(R.string.home_catalog_error) else null,
                 )
             }
 
@@ -299,6 +307,13 @@ constructor(
         size: Int? = 300,
     ): String? = coverArtResolver.model(id, size ?: 300)
 
+    /** Своя картинка плейлиста, иначе обложка с сервера. */
+    fun playlistCoverUrl(
+        playlistId: String,
+        coverArtId: String?,
+        size: Int = 300,
+    ): String? = playlistCovers.model(playlistId) ?: coverArtUrl(coverArtId, size)
+
     /** Воспроизвести альбом целиком. */
     fun playAlbum(album: Album) {
         viewModelScope.launch {
@@ -308,13 +323,16 @@ constructor(
                     ?.getAlbum(album.id)
                     ?.song
                     ?.map { it.toPlaybackTrack() }
-                    ?.let { playerController.play(it) }
+                    ?.let { playerController.play(it, source = CrossfadeSource.Album(album.id)) }
             }
         }
     }
 
     /** Воспроизвести трек. */
     fun playTrack(track: Track) = playerController.play(listOf(track.toPlaybackTrack()))
+
+    /** Поставить трек следующим в текущую очередь, не очищая её. */
+    fun playNext(track: Track) = playerController.playNext(track.toPlaybackTrack())
 
     /** Воспроизвести плейлист целиком. */
     fun playPlaylist(playlist: Playlist) {
@@ -325,7 +343,7 @@ constructor(
                     ?.getPlaylist(playlist.id)
                     ?.entry
                     ?.map { it.toPlaybackTrack() }
-                    ?.let { playerController.play(it) }
+                    ?.let { playerController.play(it, source = CrossfadeSource.Playlist(playlist.id)) }
             }
         }
     }

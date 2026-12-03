@@ -416,7 +416,7 @@ private fun LyricsSheet(
 ) {
     ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
-            text = "Текст песни",
+            text = stringResource(R.string.player_lyrics),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
@@ -458,7 +458,7 @@ private fun LyricsSheet(
             )
 
             else -> Text(
-                text = lyrics.error ?: "Текст не найден",
+                text = lyrics.error ?: stringResource(R.string.player_lyrics_not_found),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -578,11 +578,16 @@ fun MiniPlayer(
                 IconButton(onClick = onPlayPause) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Пауза" else "Играть",
+                        contentDescription =
+                        if (state.isPlaying) {
+                            stringResource(R.string.player_pause)
+                        } else {
+                            stringResource(R.string.player_play)
+                        },
                     )
                 }
                 IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Следующий")
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.player_next))
                 }
             }
             LinearProgressIndicator(
@@ -622,7 +627,7 @@ fun CoverImage(
     if (url != null) {
         AsyncImage(
             model = url,
-            contentDescription = "Обложка трека",
+            contentDescription = stringResource(R.string.player_track_art),
             modifier = modifier.fillMaxSize(),
         )
     } else {
@@ -641,8 +646,8 @@ private fun PlayerScreenPreview() {
     MaterialTheme {
         PlayerScreen(
             state = PlayerUiState(
-                title = "Название трека",
-                artist = "Исполнитель",
+                title = stringResource(R.string.player_track_title),
+                artist = stringResource(R.string.player_track_artist),
                 positionMs = 72_000,
                 durationMs = 215_000,
                 isPlaying = true,
@@ -661,8 +666,8 @@ private fun MiniPlayerPreview() {
     MaterialTheme {
         MiniPlayer(
             state = PlayerUiState(
-                title = "Название трека",
-                artist = "Исполнитель",
+                title = stringResource(R.string.player_track_title),
+                artist = stringResource(R.string.player_track_artist),
                 positionMs = 72_000,
                 durationMs = 215_000,
                 isPlaying = true,

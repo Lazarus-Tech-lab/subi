@@ -1,9 +1,11 @@
 package ru.lazarus.subi.feature.search
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.session.SearchHistoryStore
 import ru.lazarus.subi.domain.model.PlaybackTrack
@@ -80,10 +83,12 @@ sealed interface SearchError {
     ) : SearchError
 }
 
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class SearchViewModel
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     private val searchRepo: SearchRepository,
     private val playerController: PlayerController,
     private val historyStore: SearchHistoryStore,
@@ -214,7 +219,7 @@ constructor(
                     _state.update {
                         it.copy(
                             loading = false,
-                            error = SearchError.Server(e.code, e.message ?: "Ошибка сервера"),
+                            error = SearchError.Server(e.code, e.message ?: context.getString(R.string.error_generic)),
                         )
                     }
                 } catch (e: Exception) {
@@ -222,7 +227,7 @@ constructor(
                     _state.update {
                         it.copy(
                             loading = false,
-                            error = SearchError.Network(e.message ?: "Ошибка сети"),
+                            error = SearchError.Network(e.message ?: context.getString(R.string.error_network)),
                         )
                     }
                 }
@@ -288,5 +293,10 @@ constructor(
             // Результат мог сброситься при изменении поля — играем хотя бы сам трек
             playerController.play(listOf(song.toPlaybackTrack()))
         }
+    }
+
+    /** Поставить трек следующим в текущую очередь, не очищая её. */
+    fun playNext(song: Song) {
+        playerController.playNext(song.toPlaybackTrack())
     }
 }

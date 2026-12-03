@@ -26,7 +26,7 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
         CachedAlbumEntity::class,
         CachedPlaylistEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class SubiDatabase : RoomDatabase() {
@@ -100,5 +100,13 @@ val MIGRATION_4_5 =
                 )
                 """.trimIndent(),
             )
+        }
+    }
+
+/** В кэше треков появилась позиция в серверном списке избранного. */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE cached_tracks ADD COLUMN `starredIndex` INTEGER")
         }
     }

@@ -1,6 +1,7 @@
 package ru.lazarus.subi.feature.album
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -18,8 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
@@ -33,11 +37,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
@@ -49,15 +62,27 @@ data class DetailTrack(
     val title: String,
     val subtitle: String?,
     val coverArtId: String? = null,
+    /** Стабильный ключ строки в LazyColumn (при перетаскивании не меняется). */
+    val key: String = id,
 )
 
+/** Своя картинка плейлиста имеет приоритет над обложкой с сервера. */
+private fun headerArtwork(
+    custom: String?,
+    coverArtId: String?,
+    coverArtUrl: (String?, Int) -> String?,
+): String? = custom ?: coverArtUrl(coverArtId, 400)
+
 /** Общий каркас detal-экрана каталога: шапка, обложка, ▶ / 🔀, список треков. */
+@Suppress("CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CatalogDetailScreen(
     title: String,
     subtitle: String?,
     coverArtId: String?,
+    /** Своя обложка шапки (например, выбранная пользователем для плейлиста). */
+    headerCoverUrl: String? = null,
     tracks: List<DetailTrack>,
     coverArtUrl: (String?, Int) -> String?,
     onPlay: (Int) -> Unit,
@@ -74,7 +99,15 @@ fun CatalogDetailScreen(
     topBarActions: @Composable RowScope.() -> Unit = {},
     /** Дополнительный элемент справа в строке трека (удаление из плейлиста). */
     trackTrailing: @Composable (index: Int) -> Unit = {},
+    /** Тап по «⋯» у трека — контекстное меню снизу. */
+    onTrackMore: (Int) -> Unit = {},
+    /** Перетаскивание треков (только у редактируемого плейлиста Navidrome). */
+    onTrackReorder: ((Int, Int) -> Unit)? = null,
 ) {
+    // Перетаскиваемая строка едет за пальцем, остальные плавно занимают новые места.
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val dragOffsetDp = with(LocalDensity.current) { dragOffset.toDp() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -108,7 +141,7 @@ fun CatalogDetailScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             AlbumArt(
-                                model = coverArtUrl(coverArtId, 400),
+                                model = headerArtwork(headerCoverUrl, coverArtId, coverArtUrl),
                                 contentDescription = title,
                                 modifier = Modifier.size(200.dp),
                             )
@@ -183,12 +216,14 @@ fun CatalogDetailScreen(
                             }
                         }
                     }
-                    itemsIndexed(tracks, key = { index, _ -> index }) { index, track ->
+                    itemsIndexed(tracks, key = { _, track -> track.key }) { index, track ->
                         Row(
                             modifier = Modifier
+                                .animateItem()
                                 .fillMaxWidth()
                                 .clickable { onPlay(index) }
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .then(dragOffsetModifier(index == draggingIndex, dragOffsetDp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TrackArt(
@@ -214,6 +249,27 @@ fun CatalogDetailScreen(
                                 }
                             }
                             trackTrailing(index)
+                            TrackReorderHandle(
+                                onTrackReorder,
+                                index,
+                                tracks.size,
+                                onDragStart = { draggingIndex = index },
+                                onDragDelta = { dragOffset += it },
+                                onDragEnd = {
+                                    draggingIndex = -1
+                                    dragOffset = 0f
+                                },
+                                onMoved = { _, to ->
+                                    draggingIndex = to
+                                    dragOffset = 0f
+                                },
+                            )
+                            IconButton(onClick = { onTrackMore(index) }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(R.string.track_actions),
+                                )
+                            }
                         }
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -221,4 +277,84 @@ fun CatalogDetailScreen(
             }
         }
     }
+}
+
+/** Смещение перетаскиваемой строки под пальцем; остальные строки не двигаем. */
+private fun dragOffsetModifier(
+    active: Boolean,
+    offsetY: Dp,
+): Modifier = if (active) Modifier.offset(y = offsetY) else Modifier
+
+/** Ручка перетаскивания показывается только у редактируемого плейлиста. */
+@Composable
+private fun TrackReorderHandle(
+    onTrackReorder: ((Int, Int) -> Unit)?,
+    index: Int,
+    count: Int,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onMoved: (Int, Int) -> Unit,
+) {
+    if (onTrackReorder == null) return
+    ReorderHandle(
+        index,
+        count,
+        onStart = onDragStart,
+        onDelta = onDragDelta,
+        onFinish = onDragEnd,
+    ) { from, to ->
+        onTrackReorder(from, to)
+        onMoved(from, to)
+    }
+}
+
+/**
+ * Ручка перетаскивания: строка едет за пальцем, при переходе через высоту
+ * строки вызывается перенос на новую позицию.
+ */
+@Composable
+private fun ReorderHandle(
+    index: Int,
+    count: Int,
+    onStart: () -> Unit,
+    onDelta: (Float) -> Unit,
+    onFinish: () -> Unit,
+    onMove: (Int, Int) -> Unit,
+) {
+    val currentIndex by rememberUpdatedState(index)
+    val currentCount by rememberUpdatedState(count)
+    val currentDelta by rememberUpdatedState(onDelta)
+    val currentMove by rememberUpdatedState(onMove)
+    var accumulated by remember { mutableFloatStateOf(0f) }
+    val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    Icon(
+        imageVector = Icons.Filled.DragIndicator,
+        contentDescription = stringResource(R.string.playlist_drag_handle),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+        Modifier
+            .size(24.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = {
+                        accumulated = 0f
+                        onStart()
+                    },
+                    onDragEnd = onFinish,
+                    onDragCancel = onFinish,
+                ) { change, dragAmount ->
+                    change.consume()
+                    accumulated += dragAmount.y
+                    currentDelta(dragAmount.y)
+                    val steps = (accumulated / rowHeightPx).toInt()
+                    if (steps != 0) {
+                        val from = currentIndex
+                        val to = (from + steps).coerceIn(0, currentCount - 1)
+                        if (from != to) currentMove(from, to)
+                        accumulated = 0f
+                    }
+                }
+            },
+    )
 }

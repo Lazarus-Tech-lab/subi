@@ -17,9 +17,11 @@ object Routes {
     const val ARTIST_RANDOM = "artist-random/{artistId}"
     const val ALBUM = "album/{albumId}"
     const val PLAYLIST = "playlist/{playlistId}"
+    const val PLAYLIST_PICKER = "playlist_picker/{trackId}"
     const val SECTION = "section/{sectionType}"
     const val GENRES = "genres"
     const val GENRE_ALBUMS = "genre_albums/{genre}"
+    const val YEAR_REVIEW = "year_review"
 
     fun artist(artistId: String) = "artist/$artistId"
 
@@ -28,6 +30,9 @@ object Routes {
     fun album(albumId: String) = "album/$albumId"
 
     fun playlist(playlistId: String) = "playlist/$playlistId"
+
+    /** Экран выбора плейлиста для трека (иконка «⋯» → «Добавить в плейлист»). */
+    fun playlistPicker(trackId: String) = "playlist_picker/${Uri.encode(trackId)}"
 
     fun section(type: String) = "section/$type"
 

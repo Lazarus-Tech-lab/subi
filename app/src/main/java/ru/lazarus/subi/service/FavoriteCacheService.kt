@@ -100,7 +100,7 @@ class FavoriteCacheService : Service() {
                     val request = synchronized(queue) { queue.removeFirstOrNull() } ?: break
                     // После предыдущей задачи foreground был снят — восстанавливаем
                     ensureForeground()
-                    lastSummary = "Готово"
+                    lastSummary = getString(R.string.cache_done)
                     val result = runCatching {
                         when {
                             request.albumId != null ->
@@ -147,7 +147,7 @@ class FavoriteCacheService : Service() {
     }
 
     /** Последняя сводка, чтобы показать её, если новый запрос пришёл во время паузы. */
-    private var lastSummary: String = "Готово"
+    private var lastSummary: String = ""
 
     /** Результат задачи: текст сводки, счётчики и объём в байтах. */
     private data class WorkResult(
@@ -203,7 +203,7 @@ class FavoriteCacheService : Service() {
                 .onSuccess { doneBytes += track.sizeBytes ?: 0L }
                 .onFailure {
                     failedTracks += track
-                    android.util.Log.w(TAG, "Трек ${track.title}: ${it.message}")
+                    android.util.Log.w(TAG, getString(R.string.cache_track_error, track.title, it.message))
                 }
         }
         if (cancelled) return WorkResult(lastSummary)
@@ -218,9 +218,9 @@ class FavoriteCacheService : Service() {
         val failed = failedTracks.size
         lastSummary =
             when {
-                !metadataSaved -> "Не удалось сохранить данные: $name — повторите"
-                failed == 0 -> "Готово: ${formatBytes(doneBytes)} — $name"
-                else -> "Скачано ${pending.size - failed} из ${pending.size} треков — $name"
+                !metadataSaved -> getString(R.string.cache_metadata_error, name)
+                failed == 0 -> getString(R.string.cache_done_summary, formatBytes(doneBytes), name)
+                else -> getString(R.string.cache_downloaded_summary, pending.size - failed, pending.size, name)
             }
         return WorkResult(
             lastSummary,
@@ -234,12 +234,12 @@ class FavoriteCacheService : Service() {
     /** Доскачать треки, которые не удались в прошлый раз. */
     @Suppress("ReturnCount")
     private suspend fun retryFailedTracks(): WorkResult {
-        val retry = retryQueue ?: return WorkResult("Нечего повторять")
+        val retry = retryQueue ?: return WorkResult(getString(R.string.cache_nothing_to_retry))
         val pending = retry.tracks.filterNot { musicCache.isCached(it.id) }
         if (pending.isEmpty()) {
             musicCache.markCollection(retry.collection)
             retryQueue = null
-            return WorkResult("Все треки уже скачаны")
+            return WorkResult(getString(R.string.cache_all_downloaded))
         }
         val totalBytes = pending.sumOf { it.sizeBytes ?: 0L }
         var doneBytes = 0L
@@ -275,6 +275,10 @@ class FavoriteCacheService : Service() {
     private suspend fun cacheFavorites(): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val all = client.getStarred2().song
+        // Фиксируем серверный порядок избранного до загрузки: строки кэша
+        // получат позицию сразу при записи и в офлайне пойдут в том же
+        // порядке, что и на сервере
+        musicCache.updateStarredIds(all.map { it.id })
         // Треки избранных альбомов могут быть уже скачаны — сохраняем и
         // данные самих альбомов, чтобы их можно было открыть офлайн
         all.mapNotNull { it.albumId }.distinct().forEach { albumId ->
@@ -350,9 +354,9 @@ class FavoriteCacheService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Кэширование музыки",
+            getString(R.string.cache_channel_name),
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "Прогресс загрузки треков в офлайн-кэш" }
+        ).apply { description = getString(R.string.cache_channel_desc) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -378,11 +382,11 @@ class FavoriteCacheService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(if (total > 0) "$done из $total треков$volume" else "Подготовка…")
+            .setContentText(if (total > 0) getString(R.string.cache_progress, done, total, volume) else getString(R.string.cache_preparing))
             .setProgress(total, done, total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_delete, "Отмена", cancel)
+            .addAction(android.R.drawable.ic_delete, getString(R.string.playlist_cancel), cancel)
             .build()
     }
 
@@ -393,7 +397,7 @@ class FavoriteCacheService : Service() {
         doneBytes: Long,
         totalBytes: Long,
     ) {
-        val notification = buildNotification("Кэширование: $currentTitle", done, total, doneBytes, totalBytes)
+        val notification = buildNotification(getString(R.string.cache_in_progress, currentTitle), done, total, doneBytes, totalBytes)
         currentNotification = notification
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
     }
@@ -403,7 +407,7 @@ class FavoriteCacheService : Service() {
         if (cancelled) return
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Кэш избранного")
+            .setContentTitle(getString(R.string.cache_title))
             .setContentText(text)
             .setOngoing(false)
         if (retryQueue != null) {
@@ -413,7 +417,7 @@ class FavoriteCacheService : Service() {
                 Intent(this, FavoriteCacheService::class.java).setAction(ACTION_RETRY),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            builder.addAction(android.R.drawable.ic_popup_sync, "Повторить", retry)
+            builder.addAction(android.R.drawable.ic_popup_sync, getString(R.string.retry), retry)
         }
         val notification = builder.build()
         currentNotification = notification

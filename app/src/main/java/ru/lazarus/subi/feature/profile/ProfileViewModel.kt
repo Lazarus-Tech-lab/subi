@@ -1,17 +1,18 @@
 package ru.lazarus.subi.feature.profile
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.lazarus.subi.domain.model.NavidromeSession
+import ru.lazarus.subi.R
 import ru.lazarus.subi.domain.repository.AuthRepository
 import ru.lazarus.subi.domain.repository.ProfileRepository
-import ru.lazarus.subi.subsonic.NowPlayingEntry
 import ru.lazarus.subi.subsonic.User
 import javax.inject.Inject
 
@@ -20,20 +21,11 @@ data class ProfileUiState(
     val loading: Boolean = true,
     val username: String = "",
     val serverUrl: String = "",
-    /** «Запомнить пароль» — иначе сессия живёт только до перезапуска процесса. */
-    val rememberPassword: Boolean = false,
     /** Текущий пользователь — админ (доступно управление пользователями). */
     val isAdmin: Boolean = false,
     val email: String? = null,
     /** Пользователи сервера — заполняется только для админа. */
     val users: List<User> = emptyList(),
-    /** Navidrome: аккаунт распознан через его собственный API. */
-    val navidrome: Boolean = false,
-    /** Активные сессии Navidrome (клиенты, подключённые к серверу). */
-    val sessions: List<NavidromeSession> = emptyList(),
-    val sessionsError: String? = null,
-    /** Что играют сейчас (Subsonic getNowPlaying) — для подписи к сессиям. */
-    val nowPlaying: List<NowPlayingEntry> = emptyList(),
     /** Результат последнего действия (смена пароля, создание пользователя). */
     val message: String? = null,
     /** [message] — это ошибка, а не успех. */
@@ -42,12 +34,13 @@ data class ProfileUiState(
 
 /**
  * Профиль: данные активной сессии, смена пароля, управление пользователями
- * (только для админа), активные сессии Navidrome и переход в настройки.
+ * (только для админа) и переход в настройки.
  */
 @HiltViewModel
 class ProfileViewModel
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     private val profileRepository: ProfileRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
@@ -58,9 +51,6 @@ constructor(
         load()
     }
 
-    /** Обновить данные профиля и список сессий. */
-    fun refresh() = load()
-
     /** Сессия из локального хранилища + данные аккаунта с сервера. */
     private fun load() {
         val session = profileRepository.sessionInfo()
@@ -69,7 +59,6 @@ constructor(
                 loading = false,
                 username = session.username,
                 serverUrl = session.serverUrl,
-                rememberPassword = session.rememberPassword,
             )
         }
         viewModelScope.launch {
@@ -77,11 +66,7 @@ constructor(
             val snapshot = runCatching { profileRepository.load() }.getOrNull() ?: return@launch
             _state.update {
                 it.copy(
-                    navidrome = snapshot.navidrome,
                     isAdmin = snapshot.isAdmin,
-                    sessions = snapshot.sessions,
-                    sessionsError = snapshot.sessionsError,
-                    nowPlaying = snapshot.nowPlaying,
                     email = snapshot.email,
                     users = snapshot.users,
                 )
@@ -95,8 +80,8 @@ constructor(
             val result = runCatching { profileRepository.changePassword(newPassword) }
             showMessage(
                 result.fold(
-                    onSuccess = { "Пароль изменён" },
-                    onFailure = { it.message ?: "Не удалось сменить пароль" },
+                    onSuccess = { context.getString(R.string.profile_password_changed) },
+                    onFailure = { it.message ?: context.getString(R.string.profile_password_error) },
                 ),
                 error = result.isFailure,
             )
@@ -124,8 +109,8 @@ constructor(
                 }
             showMessage(
                 result.fold(
-                    onSuccess = { "Пользователь $username создан" },
-                    onFailure = { it.message ?: "Не удалось создать пользователя" },
+                    onSuccess = { context.getString(R.string.profile_user_created, username) },
+                    onFailure = { it.message ?: context.getString(R.string.profile_user_error) },
                 ),
                 error = result.isFailure,
             )

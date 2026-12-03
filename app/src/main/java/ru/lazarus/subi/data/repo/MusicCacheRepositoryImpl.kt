@@ -29,6 +29,7 @@ import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.subsonic.AlbumWithSongs
+import ru.lazarus.subi.subsonic.Child
 import ru.lazarus.subi.subsonic.PlaylistWithSongs
 import ru.lazarus.subi.subsonic.Song
 import java.io.File
@@ -79,6 +80,13 @@ constructor(
         val file = File(stored)
         if (file.exists() && file.length() > 0) file.toURI().toString() else null
     }
+
+    /**
+     * Порядок серверного списка избранного (`getStarred2`) — чтобы строки,
+     * созданные после сверки (новые загрузки), сразу получили позицию.
+     */
+    @Volatile
+    private var starredOrder: List<String> = emptyList()
 
     /** Сеть и диск — только на IO, иначе главный поток «залипает». */
     override suspend fun download(track: PlaybackTrack) = withContext(Dispatchers.IO) {
@@ -273,6 +281,14 @@ constructor(
         }
     }
 
+    override suspend fun offlinePlaylist(id: String): PlaylistWithSongs? = withContext(Dispatchers.IO) {
+        cachedPlaylist(id) ?: run {
+            val collection = collectionsDao.get(id)?.takeIf { it.type == "playlist" }
+                ?: return@withContext null
+            buildOfflinePlaylist(collection, dao.all())
+        }
+    }
+
     override suspend fun deletePlaylistCache(id: String) = withContext(Dispatchers.IO) {
         playlistDao.delete(id)
         Unit
@@ -282,14 +298,29 @@ constructor(
         id: String,
         starred: Boolean,
     ) = withContext(Dispatchers.IO) {
-        dao.get(id)?.let { dao.update(it.copy(starred = starred)) }
+        dao.get(id)?.let { track ->
+            dao.update(
+                track.copy(
+                    starred = starred,
+                    // Свежий лайк встаёт впереди списка; точный порядок
+                    // сервера выставит следующая сверка updateStarredIds
+                    starredIndex = if (!starred) null else track.starredIndex ?: NEW_STARRED_INDEX,
+                ),
+            )
+        }
         Unit
     }
 
-    override suspend fun updateStarredIds(ids: Set<String>) = withContext(Dispatchers.IO) {
+    override suspend fun updateStarredIds(ids: List<String>) = withContext(Dispatchers.IO) {
+        // ids — в порядке сервера: позиция в этом списке и есть порядок
+        // отображения избранного (с последнего лайкнутого)
+        starredOrder = ids
+        val indexById = ids.withIndex().associate { (index, id) -> id to index }
         dao.all().forEach { track ->
-            val starred = track.id in ids
-            if (track.starred != starred) dao.update(track.copy(starred = starred))
+            val index = indexById[track.id]
+            if (track.starred != (index != null) || track.starredIndex != index) {
+                dao.update(track.copy(starred = index != null, starredIndex = index))
+            }
         }
     }
 
@@ -319,6 +350,10 @@ constructor(
         path: String,
         size: Long,
     ) {
+        // INSERT … REPLACE перезаписывает строку: лайк и позицию в избранном
+        // сохраняем из прежней записи либо берём из последнего серверного списка
+        val existing = dao.get(track.id)
+        val orderIndex = starredOrder.indexOf(track.id).takeIf { it >= 0 }
         dao.insert(
             CachedTrackEntity(
                 id = track.id,
@@ -329,7 +364,8 @@ constructor(
                 durationSec = track.durationSec,
                 filePath = path,
                 sizeBytes = size,
-                starred = track.starred,
+                starred = track.starred || existing?.starred == true || orderIndex != null,
+                starredIndex = existing?.starredIndex ?: orderIndex,
             ),
         )
     }
@@ -361,6 +397,9 @@ constructor(
     private companion object {
         const val OFFLINE_DIR = "offline_audio"
         const val COVER_ART_SIZE = 300
+
+        /** Позиция свежего лайка: меньше любых серверных (сервер уточнит при сверке). */
+        const val NEW_STARRED_INDEX = -1
     }
 }
 
@@ -393,6 +432,39 @@ internal fun buildOfflineAlbum(
                 duration = track.durationSec,
                 // В кэше хранится только факт лайка, а не timestamp —
                 // для UI важна только не-null метка
+                starred = if (track.starred) "1" else null,
+            )
+        },
+    )
+}
+
+/**
+ * Восстановить плейлист из реестра скачанных коллекций и самих аудиофайлов.
+ * Порядок строк в этом фолбэке — порядок загрузки треков: точный порядок
+ * серверного плейлиста есть только в сохранённом JSON.
+ */
+internal fun buildOfflinePlaylist(
+    collection: DownloadedCollectionEntity,
+    tracks: List<CachedTrackEntity>,
+): PlaylistWithSongs? {
+    if (tracks.isEmpty()) return null
+    return PlaylistWithSongs(
+        id = collection.id,
+        name = collection.name,
+        coverArt = collection.coverArt,
+        songCount = tracks.size,
+        duration = tracks.sumOf { it.durationSec ?: 0 },
+        created = "",
+        changed = "",
+        entry = tracks.map { track ->
+            Child(
+                id = track.id,
+                isDir = false,
+                title = track.title,
+                album = track.album,
+                artist = track.artist,
+                coverArt = track.coverArt,
+                duration = track.durationSec,
                 starred = if (track.starred) "1" else null,
             )
         },

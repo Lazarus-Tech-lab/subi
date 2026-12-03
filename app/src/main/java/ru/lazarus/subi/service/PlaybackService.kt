@@ -55,6 +55,10 @@ import javax.inject.Inject
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 
+    /** Плавный переход: работает на главном потоке, как и сам ExoPlayer. */
+    private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var crossfadeEngine: CrossfadeEngine? = null
+
     /** Кэш аудиопотока: прослушанное не скачивается повторно. */
     @Inject
     lateinit var cacheDataSourceFactory: CacheDataSource.Factory
@@ -113,6 +117,9 @@ class PlaybackService : MediaSessionService() {
                 }
             },
         )
+
+        crossfadeEngine =
+            CrossfadeEngine(this, player, cacheDataSourceFactory, playbackScope).also { it.start() }
 
         mediaSession =
             MediaSession
@@ -261,6 +268,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         scope.cancel()
+        crossfadeEngine?.release()
+        crossfadeEngine = null
+        playbackScope.cancel()
         mediaSession?.run {
             player.release()
             release()

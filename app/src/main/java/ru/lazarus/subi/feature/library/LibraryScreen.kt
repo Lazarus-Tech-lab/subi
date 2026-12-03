@@ -9,10 +9,12 @@ fun LibraryScreen(
     onArtistClick: (String) -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
 ) {
     FavoritesScreen(
         onArtistClick = onArtistClick,
         onAlbumClick = onAlbumClick,
         onPlaylistClick = onPlaylistClick,
+        onAddToPlaylist = onAddToPlaylist,
     )
 }

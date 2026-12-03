@@ -78,11 +78,13 @@ import ru.lazarus.subi.feature.player.LyricsUiState
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.player.SimilarUiState
+import ru.lazarus.subi.feature.playlist.PlaylistPickerScreen
 import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.profile.ProfileScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 import ru.lazarus.subi.feature.settings.SettingsScreen
 import ru.lazarus.subi.feature.snippets.SnippetsScreen
+import ru.lazarus.subi.feature.year.YearReviewScreen
 import ru.lazarus.subi.ui.player.CoverImage
 import ru.lazarus.subi.ui.player.MiniPlayer
 import ru.lazarus.subi.ui.player.PlayerScreen
@@ -464,12 +466,15 @@ private fun SubiNavGraph(
                 onSnippetsClick = onSnippetsOpen,
                 onGenresAll = { navController.navigate(Routes.GENRES) },
                 onGenreClick = { genre -> navController.navigate(Routes.genreAlbums(genre)) },
+                onYearReviewClick = { navController.navigate(Routes.YEAR_REVIEW) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(Routes.SEARCH) {
             SearchScreen(
                 onAlbumClick = { navController.navigate(Routes.album(it.id)) },
                 onArtistClick = { navController.navigate(Routes.artist(it.id)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(Routes.LIBRARY) {
@@ -477,6 +482,7 @@ private fun SubiNavGraph(
                 onArtistClick = { navController.navigate(Routes.artist(it)) },
                 onAlbumClick = { navController.navigate(Routes.album(it)) },
                 onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         // Обычный и «случайный» маршруты ведут на один экран —
@@ -491,6 +497,7 @@ private fun SubiNavGraph(
                         artistId = entry.arguments?.getString("artistId").orEmpty(),
                         onBack = { navController.popBackStack() },
                         onAlbumClick = { navController.navigate(Routes.album(it)) },
+                        onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
                         randomMode = randomMode,
                         onNextArtist = { id ->
                             navController.navigate(Routes.randomArtist(id)) {
@@ -509,13 +516,26 @@ private fun SubiNavGraph(
             AlbumScreen(
                 onBack = { navController.popBackStack() },
                 onArtistClick = { navController.navigate(Routes.artist(it)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(
             Routes.PLAYLIST,
             arguments = listOf(navArgument("playlistId") { nullable = true }),
         ) {
-            PlaylistScreen(onBack = { navController.popBackStack() })
+            PlaylistScreen(
+                onBack = { navController.popBackStack() },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
+            )
+        }
+        composable(
+            Routes.PLAYLIST_PICKER,
+            arguments = listOf(navArgument("trackId") { nullable = true }),
+        ) {
+            PlaylistPickerScreen(
+                onBack = { navController.popBackStack() },
+                onDone = { navController.popBackStack() },
+            )
         }
         composable(
             Routes.SECTION,
@@ -549,7 +569,12 @@ private fun SubiNavGraph(
             ProfileScreen(
                 onBack = { navController.popBackStack() },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                onYearReviewClick = { navController.navigate(Routes.YEAR_REVIEW) },
             )
+        }
+
+        composable(Routes.YEAR_REVIEW) {
+            YearReviewScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.SETTINGS) {

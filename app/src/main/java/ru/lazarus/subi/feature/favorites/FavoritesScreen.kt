@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -66,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.feature.album.AlbumActionTarget
 import ru.lazarus.subi.feature.album.AlbumActionsSheet
@@ -94,11 +96,13 @@ fun FavoritesScreen(
     onArtistClick: (String) -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     var playlistActions by remember { mutableStateOf<PlaylistActionTarget?>(null) }
+    var actionsSong by remember { mutableStateOf<Song?>(null) }
     var createPlaylistOpen by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -121,7 +125,7 @@ fun FavoritesScreen(
                     IconButton(onClick = viewModel::toggleOnlyDownloaded) {
                         Icon(
                             imageVector = Icons.Filled.Download,
-                            contentDescription = "Только скачанное",
+                            contentDescription = stringResource(R.string.favorites_offline_only),
                             tint = if (state.onlyDownloaded) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -176,6 +180,7 @@ fun FavoritesScreen(
                     onPlaylistLongClick = { playlist ->
                         playlistActions = PlaylistActionTarget(playlist.id, playlist.name)
                     },
+                    onTrackMore = { actionsSong = it },
                 )
             }
 
@@ -189,6 +194,12 @@ fun FavoritesScreen(
                     onDismiss = { playlistActions = null },
                 )
             }
+            FavoritesTrackActions(
+                song = actionsSong,
+                onAddToPlaylist = { song -> onAddToPlaylist(song.id, song.title) },
+                onPlayNext = viewModel::playNext,
+                onDismiss = { actionsSong = null },
+            )
 
             if (createPlaylistOpen) {
                 AlertDialog(
@@ -223,6 +234,23 @@ fun FavoritesScreen(
     }
 }
 
+/** Контекстное меню трека избранного (показываем, когда трек выбран). */
+@Composable
+private fun FavoritesTrackActions(
+    song: Song?,
+    onAddToPlaylist: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (song == null) return
+    TrackActionsSheet(
+        title = song.title,
+        onAddToPlaylist = { onAddToPlaylist(song) },
+        onPlayNext = { onPlayNext(song) },
+        onDismiss = onDismiss,
+    )
+}
+
 @Composable
 private fun FavoritesContent(
     state: FavoritesUiState,
@@ -232,20 +260,23 @@ private fun FavoritesContent(
     onPlaylistClick: (String) -> Unit,
     onAlbumLongClick: (Album) -> Unit,
     onPlaylistLongClick: (ru.lazarus.subi.subsonic.Playlist) -> Unit,
+    onTrackMore: (Song) -> Unit,
 ) {
     val songs = state.visibleSongs
-    // Офлайн — это либо ошибка сети, либо режим «только скачанное»
-    val offline = state.error != null || state.onlyDownloaded
+    // Скачанное показываем сразу, не дожидаясь ответа/ошибки сервера
+    val showCached = state.showCached
+    // Баннер «Нет сети» — только когда сервер наверняка недоступен
+    val offline = state.offline
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().widthIn(max = 840.dp).wrapContentWidth(Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (state.error != null) {
+        if (offline) {
             item {
                 Text(
-                    text = "Нет сети — показываем избранное из кэша",
+                    text = stringResource(R.string.favorites_offline_banner),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -253,7 +284,7 @@ private fun FavoritesContent(
         }
 
         // ─── Верхние подкатегории: альбомы и плейлисты ──────────────────
-        if (state.albums.isNotEmpty() && !offline) {
+        if (state.albums.isNotEmpty() && !showCached) {
             item { SectionTitle(stringResource(R.string.favorites_albums)) }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,15 +300,15 @@ private fun FavoritesContent(
                 }
             }
         }
-        if (state.playlists.isNotEmpty() && !offline) {
+        if (state.playlists.isNotEmpty() && !showCached) {
             item { SectionTitle(stringResource(R.string.favorites_playlists)) }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(state.playlists, key = { _, p -> "top_playlist_${p.id}" }) { _, p ->
                         CoverTile(
                             title = p.name,
-                            subtitle = "${p.songCount} треков",
-                            artworkUrl = viewModel.coverArtUrl(p.coverArt, COVER_ART_SIZE),
+                            subtitle = stringResource(R.string.home_songs_count, p.songCount),
+                            artworkUrl = viewModel.playlistCoverUrl(p.id, p.coverArt, COVER_ART_SIZE),
                             onClick = { onPlaylistClick(p.id) },
                             onLongClick = { onPlaylistLongClick(p) },
                         )
@@ -287,9 +318,9 @@ private fun FavoritesContent(
         }
 
         // ─── Скачанные альбомы и плейлисты ─────────────────────────────
-        if (offline && state.downloadedAlbums.isNotEmpty()) {
+        if (showCached && state.downloadedAlbums.isNotEmpty()) {
             item {
-                SectionTitle("Скачанные альбомы")
+                SectionTitle(stringResource(R.string.favorites_downloaded_albums))
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -299,7 +330,7 @@ private fun FavoritesContent(
                     ) { _, album ->
                         CoverTile(
                             title = album.name,
-                            subtitle = "${album.trackCount} треков",
+                            subtitle = stringResource(R.string.home_songs_count, album.trackCount),
                             artworkUrl = viewModel.cachedArtworkUrl(album.coverArt),
                             onClick = { onAlbumClick(album.id) },
                         )
@@ -307,9 +338,9 @@ private fun FavoritesContent(
                 }
             }
         }
-        if (offline && state.downloadedPlaylists.isNotEmpty()) {
+        if (showCached && state.downloadedPlaylists.isNotEmpty()) {
             item {
-                SectionTitle("Скачанные плейлисты")
+                SectionTitle(stringResource(R.string.favorites_downloaded_playlists))
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,8 +350,8 @@ private fun FavoritesContent(
                     ) { _, playlist ->
                         CoverTile(
                             title = playlist.name,
-                            subtitle = "${playlist.trackCount} треков",
-                            artworkUrl = viewModel.cachedArtworkUrl(playlist.coverArt),
+                            subtitle = stringResource(R.string.home_songs_count, playlist.trackCount),
+                            artworkUrl = viewModel.cachedPlaylistCoverUrl(playlist.id, playlist.coverArt),
                             onClick = { onPlaylistClick(playlist.id) },
                         )
                     }
@@ -332,8 +363,8 @@ private fun FavoritesContent(
         if (songs.isNotEmpty()) {
             item {
                 SectionTitle(
-                    if (offline) {
-                        "Скачанные треки"
+                    if (showCached) {
+                        stringResource(R.string.favorites_downloaded_songs)
                     } else {
                         stringResource(R.string.favorites_songs)
                     },
@@ -367,6 +398,7 @@ private fun FavoritesContent(
                     artworkUrl = viewModel.cachedArtworkUrl(song.coverArt),
                     onClick = { viewModel.playSong(song) },
                     onUnstar = { viewModel.unstarSong(song) },
+                    onMore = { onTrackMore(song) },
                 )
             }
             // Догружаем следующую страницу, когда прокрутили до конца списка
@@ -384,7 +416,7 @@ private fun FavoritesContent(
         }
 
         // ─── Понравившиеся артисты ─────────────────────────────────────
-        if (state.artists.isNotEmpty() && !offline) {
+        if (state.artists.isNotEmpty() && !showCached) {
             item {
                 Spacer(Modifier.height(12.dp))
                 SectionTitle(stringResource(R.string.favorites_artists))
@@ -459,6 +491,7 @@ private fun SongRow(
     artworkUrl: String?,
     onClick: () -> Unit,
     onUnstar: () -> Unit,
+    onMore: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -492,6 +525,12 @@ private fun SongRow(
             )
         }
         UnstarButton(onUnstar)
+        IconButton(onClick = onMore) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.track_actions),
+            )
+        }
     }
 }
 

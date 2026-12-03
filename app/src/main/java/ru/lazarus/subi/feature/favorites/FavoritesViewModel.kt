@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.data.image.CoverCache
+import ru.lazarus.subi.data.image.PlaylistCoverStore
 import ru.lazarus.subi.data.prefs.SettingsStore
+import ru.lazarus.subi.domain.model.CrossfadeSource
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.CatalogRepository
@@ -68,9 +71,21 @@ data class FavoritesUiState(
     val hasMoreSongs: Boolean = false,
     val error: String? = null,
 ) {
-    /** В офлайне и в режиме «только скачанное» берём треки из кэша, а не с сервера. */
+    /**
+     * Показывать данные из кэша: офлайн, режим «только скачанное», либо сервер
+     * ещё не ответил (не ждём 15-секундного таймаута, чтобы скачанные альбомы,
+     * плейлисты и треки отображались сразу).
+     */
+    val showCached: Boolean
+        get() = onlyDownloaded || error != null || (loading && songs.isEmpty())
+
+    /** Сервер недоступен наверняка — для баннера «Нет сети». */
+    val offline: Boolean
+        get() = onlyDownloaded || error != null
+
+    /** Треки из кэша в офлайне и при первой загрузке, пока сервер не ответил. */
     val visibleSongs: List<Song>
-        get() = if (onlyDownloaded || error != null) cachedSongs else songs
+        get() = if (showCached) cachedSongs else songs
 
     val hasCachedContent: Boolean
         get() =
@@ -112,6 +127,7 @@ constructor(
     private val musicCache: MusicCacheRepository,
     private val coverCache: CoverCache,
     private val coverArtResolver: CoverArtResolver,
+    private val playlistCovers: PlaylistCoverStore,
     private val cacheScheduler: FavoriteCacheScheduler,
 ) : ViewModel() {
     private val _state = MutableStateFlow(FavoritesUiState())
@@ -171,9 +187,10 @@ constructor(
                 val playlistsList =
                     runCatching { playlists.getPlaylists().playlist }
                         .getOrDefault(emptyList())
-                // Синхронизируем признак лайка у кэша: треки альбомов,
-                // которые не лайкнуты отдельно, из офлайн-избранного уйдут
-                musicCache.updateStarredIds(starred.song.map { it.id }.toSet())
+                // Синхронизируем признак лайка и позицию в избранном: треки
+                // альбомов, которые не лайкнуты отдельно, из офлайн-избранного
+                // уйдут, а порядок кэша станет как у сервера
+                musicCache.updateStarredIds(starred.song.map { it.id })
                 allSongs = starred.song
                 visibleSongs = FAVORITES_PAGE_SIZE
                 _state.update {
@@ -222,7 +239,7 @@ constructor(
                 Log.e(TAG, "Ошибка сервера: code=${e.code}, message=${e.message}")
                 _state.update { it.copy(loading = false, error = e.message, hasMoreSongs = false) }
             } catch (e: Exception) {
-                Log.e(TAG, "Ошибка сети: ${e.message}")
+                Log.e(TAG, context.getString(R.string.favorites_network_error_detailed, e.message ?: ""))
                 _state.update { it.copy(loading = false, error = e.message, hasMoreSongs = false) }
             }
         }
@@ -244,7 +261,7 @@ constructor(
     fun playSongs(startIndex: Int = 0) {
         val songs = _state.value.visibleSongs
         if (songs.isEmpty()) return
-        playerController.play(songs.map { it.toPlaybackTrack() }, startIndex)
+        playerController.play(songs.map { it.toPlaybackTrack() }, startIndex, CrossfadeSource.Favorites)
     }
 
     /** Воспроизвести понравившиеся треки с нажатого (works с фильтром «скачанное»). */
@@ -254,11 +271,16 @@ constructor(
         if (index >= 0) playSongs(index)
     }
 
+    /** Поставить трек следующим в текущую очередь, не очищая её. */
+    fun playNext(song: Song) {
+        playerController.playNext(song.toPlaybackTrack())
+    }
+
     /** Перемешать и воспроизвести понравившиеся треки. */
     fun shuffleSongs() {
         val songs = _state.value.visibleSongs.shuffled()
         if (songs.isEmpty()) return
-        playerController.play(songs.map { it.toPlaybackTrack() }, 0)
+        playerController.play(songs.map { it.toPlaybackTrack() }, 0, CrossfadeSource.Favorites)
     }
 
     /**
@@ -313,6 +335,20 @@ constructor(
         coverArtId: String?,
         size: Int? = null,
     ): String? = catalog.coverArtUrl(coverArtId, size, signed = false)
+
+    /** Своя картинка плейлиста, иначе обложка с сервера. */
+    fun playlistCoverUrl(
+        playlistId: String,
+        coverArtId: String?,
+        size: Int = 300,
+    ): String? = playlistCovers.model(playlistId) ?: coverArtUrl(coverArtId, size)
+
+    /** Для скачанного плейлиста: своя картинка, иначе локальный файл обложки. */
+    fun cachedPlaylistCoverUrl(
+        playlistId: String,
+        coverArtId: String?,
+        size: Int = 300,
+    ): String? = playlistCovers.model(playlistId) ?: cachedArtworkUrl(coverArtId, size)
 
     /**
      * Обложка для уже скачанного трека/альбома берём с диска — иначе в офлайне

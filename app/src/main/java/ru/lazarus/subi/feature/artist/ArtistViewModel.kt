@@ -1,16 +1,20 @@
 package ru.lazarus.subi.feature.artist
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.domain.model.CrossfadeSource
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
@@ -35,6 +39,7 @@ data class ArtistUiState(
 /** Альбомы + топ-треки артиста через `getArtist` / `getTopSongs`. */
 @HiltViewModel
 class ArtistViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
     private val catalog: CatalogRepository,
     private val annotation: MediaAnnotationRepository,
@@ -102,6 +107,12 @@ class ArtistViewModel @Inject constructor(
         if (tracks.isNotEmpty()) playerController.play(tracks, fromIndex)
     }
 
+    /** Поставить трек следующим в текущую очередь, не очищая её. */
+    fun playNext(index: Int) {
+        val song = _state.value.topSongs.getOrNull(index) ?: return
+        playerController.playNext(song.toPlaybackTrack())
+    }
+
     fun shuffleTopSongs() {
         val tracks = _state.value.topSongs.map { it.toPlaybackTrack() }.shuffled()
         if (tracks.isNotEmpty()) playerController.play(tracks)
@@ -118,7 +129,7 @@ class ArtistViewModel @Inject constructor(
                     .filter { it.id != artistId }
                 val withCover = others.filter { !it.coverArt.isNullOrBlank() }
                 val next = (withCover.ifEmpty { others }).randomOrNull()
-                    ?: error("В каталоге нет исполнителей")
+                    ?: error(context.getString(R.string.artist_no_artists))
                 onFound(next.id)
             }.onFailure {
                 android.util.Log.w("SubiArtist", "Следующий исполнитель: ${it.message}")
@@ -131,7 +142,7 @@ class ArtistViewModel @Inject constructor(
             runCatching {
                 catalog.getAlbum(album.id).song
                     .map { it.toPlaybackTrack() }
-                    .let { playerController.play(it) }
+                    .let { playerController.play(it, source = CrossfadeSource.Album(album.id)) }
             }
         }
     }

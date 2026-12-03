@@ -15,9 +15,9 @@ import javax.inject.Singleton
 /**
  * Профиль поверх Subsonic-клиента, Navidrome Native API и [SessionStore].
  *
- * Navidrome: сессии и управление пользователями доступны только через
- * его собственный API (Subsonic-методы `changePassword`/`createUser`
- * там отдают 501); успешный пробный логин и есть признак сервера.
+ * Navidrome: управление пользователями доступно только через его собственный
+ * API (Subsonic-методы `changePassword`/`createUser` там отдают 501);
+ * успешный пробный логин и есть признак сервера.
  */
 @Singleton
 class ProfileRepositoryImpl
@@ -28,11 +28,10 @@ constructor(
     private val navidrome: NavidromeClient,
 ) : ProfileRepository {
     override fun sessionInfo(): ProfileSessionInfo {
-        val session = sessionStore.get() ?: return ProfileSessionInfo("", "", false)
+        val session = sessionStore.get() ?: return ProfileSessionInfo("", "")
         return ProfileSessionInfo(
             username = session.username,
             serverUrl = session.serverUrl,
-            rememberPassword = session.rememberPassword,
         )
     }
 
@@ -40,10 +39,8 @@ constructor(
         val stored = sessionStore.get() ?: error("Нет активной сессии сервера")
         val client = client()
 
-        // Navidrome: свой API — список сессий и управление пользователями
+        // Navidrome: свой API — только управление пользователями
         if (navidrome.login()) {
-            val sessions = runCatching { navidrome.sessions() }
-            val nowPlaying = runCatching { client.getNowPlaying().entry }
             val users =
                 runCatching { navidrome.users() }
                     .getOrDefault(emptyList())
@@ -51,10 +48,6 @@ constructor(
             return ProfileSnapshot(
                 isAdmin = navidrome.isAdmin,
                 email = null,
-                navidrome = true,
-                sessions = sessions.getOrDefault(emptyList()),
-                sessionsError = sessions.exceptionOrNull()?.message,
-                nowPlaying = nowPlaying.getOrDefault(emptyList()),
                 users = users,
             )
         }
@@ -71,10 +64,6 @@ constructor(
         return ProfileSnapshot(
             isAdmin = admin,
             email = user?.email,
-            navidrome = false,
-            sessions = emptyList(),
-            sessionsError = null,
-            nowPlaying = emptyList(),
             users = users,
         )
     }

@@ -11,6 +11,7 @@ import ru.lazarus.subi.data.db.MIGRATION_1_2
 import ru.lazarus.subi.data.db.MIGRATION_2_3
 import ru.lazarus.subi.data.db.MIGRATION_3_4
 import ru.lazarus.subi.data.db.MIGRATION_4_5
+import ru.lazarus.subi.data.db.MIGRATION_5_6
 import ru.lazarus.subi.data.db.SubiDatabase
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
 import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
@@ -28,7 +29,7 @@ object DatabaseModule {
         @ApplicationContext context: Context,
     ): SubiDatabase = Room
         .databaseBuilder(context, SubiDatabase::class.java, "subi.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         // БД — локальный кэш скачанного. Если поверх свежей сборки ставится
         // более старая схема (например 4 → 2), без этого приложение падает
         // на старте с IllegalStateException «migration not found».

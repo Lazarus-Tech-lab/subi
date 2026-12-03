@@ -12,6 +12,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import ru.lazarus.subi.core.theme.PaletteMode
+import ru.lazarus.subi.core.util.AppLanguage
+import ru.lazarus.subi.core.util.LocaleManager
+import ru.lazarus.subi.domain.model.CrossfadeSetting
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +26,8 @@ enum class CacheLocation { APP, CUSTOM }
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    /** Язык интерфейса: SYSTEM — определить по языку устройства. */
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val dynamicColor: Boolean = true,
     /** Цветовая палитра: Material (по умолчанию) или Gruvbox. */
     val palette: PaletteMode = PaletteMode.MATERIAL,
@@ -36,12 +41,17 @@ data class AppSettings(
     val disabledHomeSections: Set<String> = emptySet(),
     /** Порядок элементов главной; пусто — порядок по умолчанию. */
     val homeOrder: List<String> = emptyList(),
+    /** Глобальный плавный переход: выключен по умолчанию (локальная функция). */
+    val crossfade: CrossfadeSetting = CrossfadeSetting.OFF,
+    /** Отдельное правило для избранного (INHERIT — как глобальное). */
+    val favoritesCrossfade: CrossfadeSetting = CrossfadeSetting.INHERIT,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 /** Настройки приложения: тема, кэш, поведение плеера (docs/PLAN.md, фаза 5). */
 @Singleton
+@Suppress("TooManyFunctions")
 class SettingsStore
 @Inject
 constructor(
@@ -53,6 +63,9 @@ constructor(
                 themeMode =
                 prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                     ?: ThemeMode.DARK,
+                language =
+                prefs[KEY_LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
+                    ?: AppLanguage.SYSTEM,
                 dynamicColor = prefs[KEY_DYNAMIC] ?: true,
                 palette =
                 prefs[KEY_PALETTE]?.let { runCatching { PaletteMode.valueOf(it) }.getOrNull() }
@@ -71,10 +84,17 @@ constructor(
                     ?.map { it.trim() }
                     ?.filter { it.isNotEmpty() }
                     ?: emptyList(),
+                crossfade = CrossfadeSetting.fromStored(prefs[KEY_CROSSFADE]),
+                favoritesCrossfade = CrossfadeSetting.fromStored(prefs[KEY_FAVORITES_CROSSFADE]),
             )
         }
 
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME] = mode.name }
+
+    suspend fun setLanguage(language: AppLanguage) = edit {
+        it[KEY_LANGUAGE] = language.name
+        LocaleManager.write(context, language)
+    }
 
     suspend fun setDynamicColor(enabled: Boolean) = edit { it[KEY_DYNAMIC] = enabled }
 
@@ -93,6 +113,16 @@ constructor(
 
     suspend fun setAutoCacheFavoriteAlbums(enabled: Boolean) = edit {
         it[KEY_AUTO_CACHE_ALBUMS] = enabled
+    }
+
+    /** Глобальный плавный переход (для всех очередей без своего правила). */
+    suspend fun setCrossfade(setting: CrossfadeSetting) = edit {
+        it[KEY_CROSSFADE] = setting.stored()
+    }
+
+    /** Плавный переход для избранного. */
+    suspend fun setFavoritesCrossfade(setting: CrossfadeSetting) = edit {
+        it[KEY_FAVORITES_CROSSFADE] = setting.stored()
     }
 
     /** Включить/выключить секцию главного экрана (docs/UX.md §2.1). */
@@ -115,6 +145,7 @@ constructor(
 
     private companion object {
         val KEY_THEME = stringPreferencesKey("theme_mode")
+        val KEY_LANGUAGE = stringPreferencesKey("language")
         val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
         val KEY_PALETTE = stringPreferencesKey("palette_mode")
         val KEY_CACHE_LOCATION = stringPreferencesKey("cache_location")
@@ -123,5 +154,7 @@ constructor(
         val KEY_AUTO_CACHE_ALBUMS = booleanPreferencesKey("auto_cache_favorite_albums")
         val KEY_DISABLED_SECTIONS = stringSetPreferencesKey("disabled_home_sections")
         val KEY_HOME_ORDER = stringPreferencesKey("home_order")
+        val KEY_CROSSFADE = stringPreferencesKey("crossfade_mode")
+        val KEY_FAVORITES_CROSSFADE = stringPreferencesKey("favorites_crossfade")
     }
 }

@@ -17,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import ru.lazarus.subi.R
 
 private const val FLAGS_PREFS = "subi_app_flags"
 private const val KEY_PERMISSIONS_REQUESTED = "permissions_requested_once"
@@ -75,26 +77,22 @@ fun RequestAppPermissions() {
                 showRationale = false
                 context.markPermissionsRequested()
             },
-            title = { Text("Разрешения при первом запуске") },
+            title = { Text(stringResource(R.string.permissions_title)) },
             text = {
-                Text(
-                    "Для работы приложения нужны уведомления (управление музыкой), " +
-                        "доступ к Bluetooth-наушникам и доступ к локальной сети — " +
-                        "без него Subsonic/Navidrome в вашей сети будет недоступен.",
-                )
+                Text(stringResource(R.string.permissions_text))
             },
             confirmButton = {
                 TextButton(onClick = {
                     showRationale = false
                     context.markPermissionsRequested()
                     launcher.launch(permissions)
-                }) { Text("Разрешить") }
+                }) { Text(stringResource(R.string.permissions_allow)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showRationale = false
                     context.markPermissionsRequested()
-                }) { Text("Позже") }
+                }) { Text(stringResource(R.string.permissions_later)) }
             },
         )
     }

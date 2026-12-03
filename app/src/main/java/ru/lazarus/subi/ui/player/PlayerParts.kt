@@ -76,7 +76,7 @@ internal fun PlayerTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         IconButton(onClick = onCollapse) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Свернуть")
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.common_collapse))
         }
         Text(
             text = stringResource(R.string.player_now_playing),
@@ -99,7 +99,7 @@ internal fun PlayerTopBar(
                 )
             }
             IconButton(onClick = onMore) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.common_more))
             }
         }
     }
@@ -302,7 +302,11 @@ internal fun PlayerDetails(
             }
         }
         IconButton(onClick = onLyricsClick) {
-            Icon(Icons.Rounded.Lyrics, contentDescription = "Текст песни", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                Icons.Rounded.Lyrics,
+                contentDescription = stringResource(R.string.player_lyrics),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         IconButton(onClick = onQueueClick) {
             Icon(

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
@@ -133,7 +134,7 @@ constructor(
                 if (tracks.isNotEmpty()) playPage(0)
             }.onFailure { error ->
                 _state.update {
-                    it.copy(loading = false, error = error.message ?: "Не удалось загрузить сниппеты")
+                    it.copy(loading = false, error = error.message ?: context.getString(R.string.snippets_load_error))
                 }
             }
         }
@@ -161,7 +162,7 @@ constructor(
             }.onFailure { error ->
                 loadMoreFailed = true
                 _state.update {
-                    it.copy(loadingMore = false, error = error.message ?: "Не удалось догрузить ленту")
+                    it.copy(loadingMore = false, error = error.message ?: context.getString(R.string.snippets_load_more_error))
                 }
             }
         }

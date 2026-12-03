@@ -1,0 +1,392 @@
+<resources>
+    <string name="app_name">subi</string>
+
+    <!-- Нижняя навигация -->
+    <string name="tab_home">Home</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_library">Library</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Заглушки экранов (Фазы 0) -->
+    <string name="placeholder_home_title">Home</string>
+    <string name="placeholder_home_subtitle">Sections will appear in Phase 4</string>
+    <string name="placeholder_search_title">Search</string>
+    <string name="placeholder_search_subtitle">Search with history arrives in Phase 4</string>
+    <string name="placeholder_library_title">Library</string>
+    <string name="placeholder_library_subtitle">Favorites and catalog arrive in Phases 2–4</string>
+
+    <!-- Разделы, переиспользуемые в меню плеера -->
+    <string name="settings_title">Settings</string>
+
+    <!-- Экран входа (Фаза 1) -->
+    <string name="login_title">Sign in</string>
+    <string name="login_subtitle">Connect to a Subsonic / Navidrome server</string>
+    <string name="login_url">Server URL</string>
+    <string name="login_url_placeholder">https://music.example.com</string>
+    <string name="login_username">Username</string>
+    <string name="login_password">Password</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
+    <string name="login_remember">Remember password</string>
+    <string name="login_connect">Connect</string>
+    <string name="login_connecting">Connecting…</string>
+
+    <!-- Ошибки входа (маппинг кодов API — docs/API.md §4) -->
+    <string name="error_invalid_url">Invalid server URL</string>
+    <string name="error_network">Server unavailable — check your connection</string>
+    <string name="error_wrong_credentials">Invalid username or password</string>
+    <string name="error_token_unsupported">Server does not support token authentication (possibly an LDAP user)</string>
+    <string name="error_incompatible_version">Incompatible client and server versions — update the server</string>
+    <string name="error_missing_parameter">Server request error</string>
+    <string name="error_forbidden">Access denied</string>
+    <string name="error_trial_expired">Server trial period has expired</string>
+    <string name="error_not_found">Data not found</string>
+    <string name="error_generic">Server error</string>
+
+    <!-- Поиск -->
+    <string name="back">Back</string>
+    <string name="search_placeholder">Artist, album or track</string>
+    <string name="clear_search">Clear search</string>
+    <string name="search_artists">Artists</string>
+    <string name="search_albums">Albums</string>
+    <string name="search_songs">Songs</string>
+    <string name="search_artist">artist</string>
+    <string name="search_empty">Start typing to search</string>
+    <string name="search_no_results">Nothing found for your query</string>
+    <string name="retry">Retry</string>
+    <string name="server_unavailable">Server unavailable</string>
+    <string name="server_checking">Checking connection…</string>
+
+    <!-- История поиска -->
+    <string name="search_source_server">Server</string>
+    <string name="search_source_local">Downloaded</string>
+    <string name="search_history_title">Search history</string>
+    <string name="search_history_clear_all">Clear history</string>
+    <string name="remove_from_history">Remove from history</string>
+
+    <!-- Главная (Home) -->
+    <string name="home_all">All</string>
+    <string name="home_recently_played">Recently played</string>
+    <string name="home_recently_added">Recently added</string>
+    <string name="home_most_played">Most played</string>
+    <string name="home_top_songs">Popular tracks</string>
+    <string name="home_playlists">Playlists</string>
+    <string name="home_random_songs">Random tracks</string>
+    <string name="home_starred">Favorites</string>
+    <string name="home_genres">Genres</string>
+    <plurals name="genre_artists_count">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <string name="genres_search">Search genre</string>
+    <string name="genres_empty">No genres found</string>
+    <string name="genre_artists_empty">No artists found</string>
+    <plurals name="genre_albums_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <string name="home_refresh">Refresh</string>
+    <string name="home_songs_count">%d tracks</string>
+    <string name="home_duration_formatted">%s</string>
+
+    <!-- Мини-плеер (docs/UX.md §1.2) -->
+    <string name="mini_player_unknown_artist">Unknown artist</string>
+    <string name="mini_player_restore">Restore mini player</string>
+
+    <!-- Полноэкранный плеер (docs/UX.md §1.3) -->
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_collapse">Collapse player</string>
+    <string name="player_queue">Queue</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next track</string>
+    <string name="player_previous">Previous track</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_shuffle_on">Shuffled</string>
+    <string name="player_repeat_off">Repeat off</string>
+    <string name="player_repeat_all">Repeat all</string>
+    <string name="player_repeat_one">Repeat one</string>
+    <string name="player_add_favorite">Add to favorites</string>
+    <string name="player_remove_favorite">Remove from favorites</string>
+    <string name="player_stop">Stop and close player</string>
+    <string name="home_random_artist">Random artist</string>
+    <string name="home_random_artist_next">Next</string>
+    <string name="home_random_artist_roll">Show another</string>
+    <string name="home_customize">Customize home</string>
+    <string name="home_move_up">Move up</string>
+    <string name="home_move_down">Move down</string>
+
+    <!-- Приветствие на главной (docs/UX.md §2.1) -->
+    <string name="greeting_friend">friend</string>
+    <string name="greeting_morning">Good morning, %1$s</string>
+    <string name="greeting_day">Good afternoon, %1$s</string>
+    <string name="greeting_evening">Good evening, %1$s</string>
+    <string name="greeting_night">Good night, %1$s</string>
+    <string name="greeting_hello">Hello, %1$s</string>
+    <string name="greeting_welcome">Welcome back, %1$s</string>
+    <string name="greeting_what_listen">What shall we listen to today, %1$s?</string>
+    <string name="greeting_music_waiting">Your music is waiting, %1$s</string>
+    <string name="greeting_good_mood">Have a great day, %1$s ♪</string>
+    <string name="player_empty_queue">Queue is empty</string>
+    <!-- Офлайн-кэш музыки (docs/PLAN.md, фаза 6) -->
+    <string name="player_download">Download track</string>
+    <string name="player_download_hint">Available offline</string>
+    <string name="player_remove_download">Remove download</string>
+    <string name="player_download_remove_hint">Free up device storage</string>
+
+    <!-- Похожие треки: getSimilarSongs2 вместо хвоста очереди (docs/UX.md §1.3) -->
+    <string name="player_similar">Similar tracks</string>
+    <string name="player_similar_error">Could not find similar tracks</string>
+    <string name="player_similar_empty">No similar tracks found</string>
+
+    <!-- Скорость воспроизведения и таймер сна -->
+    <string name="player_speed">Speed</string>
+    <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_sleep_timer_off">Turn off timer</string>
+    <string name="player_sleep_timer_min">%1$d min</string>
+    <string name="player_sleep_timer_active">Timer: %1$s</string>
+
+    <!-- Лента 30-секундных сниппетов (docs/UX.md §1.5) -->
+    <string name="home_snippets_title">Snippets</string>
+    <string name="home_snippets_subtitle">30 seconds of random music</string>
+    <string name="snippets_title">Snippets</string>
+    <string name="snippets_empty">No snippets found</string>
+    <string name="snippets_retry">Retry</string>
+    <string name="snippets_close">Close</string>
+    <string name="snippets_like">Add to favorites</string>
+    <string name="snippets_unlike">Remove from favorites</string>
+    <string name="snippets_play">Play</string>
+    <string name="snippets_pause">Pause</string>
+
+    <!-- Моя волна на главной (docs/UX.md §2.1) -->
+    <string name="wave_title">My Wave</string>
+    <string name="wave_preset_select">Choose wave preset: %1$s</string>
+    <string name="wave_preset_favorites">Favorites</string>
+    <string name="wave_preset_random_artist">Random from favorite artists</string>
+    <string name="wave_preset_mix">Mix: favorite artists and tracks</string>
+    <string name="wave_preset_three_plus_one">3 favorites and 1 new</string>
+    <string name="wave_loading">Preparing your wave…</string>
+    <string name="wave_choose">Choose your wave</string>
+    <string name="wave_now_playing">Playing: %1$s</string>
+    <string name="wave_paused">Paused: %1$s</string>
+    <string name="wave_restart">Restart wave</string>
+    <string name="wave_settings_changed">Settings changed — restart the wave</string>
+    <string name="wave_offline">Offline — favorites only</string>
+
+    <!-- Плейлисты: создание, редактирование, офлайн (docs/UX.md §3.3) -->
+    <string name="playlist_create">New playlist</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="playlist_edit">Edit</string>
+    <string name="playlist_done">Done</string>
+    <string name="playlist_more">Playlist actions</string>
+    <string name="playlist_rename">Rename</string>
+    <string name="playlist_set_cover">Set custom cover</string>
+    <string name="playlist_reset_cover">Restore server cover</string>
+    <string name="playlist_add_tracks">Add tracks</string>
+    <string name="playlist_add_selected">Add (%1$d)</string>
+    <string name="playlist_no_candidates">No tracks to add</string>
+    <string name="playlist_remove_track">Remove from playlist</string>
+    <string name="playlist_download">Download playlist</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_confirm">Delete playlist “%1$s”?</string>
+    <string name="playlist_save">Save</string>
+    <string name="playlist_cancel">Cancel</string>
+    <string name="playlist_error">Error</string>
+    <string name="track_add_to_playlist">Add to playlist</string>
+    <string name="track_actions">Track actions</string>
+    <string name="track_add_to_playlist_hint">Choose a playlist from the list</string>
+    <string name="track_play_next">Play next</string>
+    <string name="track_play_next_hint">Do not clear the current queue</string>
+    <string name="playlist_picker_title">Add to playlist</string>
+    <string name="playlist_picker_new">New playlist</string>
+    <string name="playlist_picker_empty">No playlists yet</string>
+    <string name="playlist_picker_name">Playlist name</string>
+    <string name="playlist_songs_count">%d tracks</string>
+    <string name="playlist_drag_handle">Drag track</string>
+    <string name="playlist_save_order_title">Save order?</string>
+    <string name="playlist_save_order_text">Track order changed. Send it to the server?</string>
+    <string name="playlist_discard_order">Discard</string>
+
+    <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
+    <string name="queue_empty">Queue is empty</string>
+    <string name="queue_clear">Clear</string>
+    <string name="queue_undo">Undo</string>
+    <string name="queue_removed">removed from queue</string>
+    <string name="queue_remove">Remove from queue</string>
+    <string name="queue_playing">Now playing</string>
+
+    <!-- Избранное (docs/UX.md §5) -->
+    <string name="favorites_title">Favorites</string>
+    <string name="favorites_songs">Liked songs</string>
+    <string name="favorites_albums">Albums</string>
+    <string name="favorites_playlists">Playlists</string>
+    <string name="favorites_artists">Liked artists</string>
+    <string name="favorites_play">Play</string>
+    <string name="favorites_shuffle">Shuffle</string>
+    <string name="favorites_remove">Remove from favorites</string>
+    <string name="favorites_empty">Nothing here yet</string>
+    <string name="favorites_empty_hint">Star tracks, albums and artists — they will appear here</string>
+
+    <!-- Настройки (язык, тема, палитры, кэш) -->
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_russian">Русский</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_palette">Palette</string>
+    <string name="settings_palette_material">Material</string>
+    <string name="settings_palette_gruvbox">Gruvbox</string>
+    <string name="settings_palette_nord">Nord</string>
+    <string name="settings_palette_solarized">Solarized</string>
+    <string name="settings_palette_dracula">Dracula</string>
+    <string name="settings_palette_tokyo_night">Tokyo Night</string>
+    <string name="settings_palette_catppuccin">Catppuccin</string>
+    <string name="settings_palette_everforest">Everforest</string>
+    <string name="settings_dynamic_color">Wallpaper colors (Android 12+)</string>
+    <string name="settings_storage">Cache storage</string>
+    <string name="settings_cache_app">App folder</string>
+    <string name="settings_cache_custom">Custom folder</string>
+    <string name="settings_cache_choose">Choose folder</string>
+    <string name="settings_offline">Offline</string>
+    <string name="settings_auto_cache">Auto-cache favorites</string>
+    <string name="settings_auto_cache_albums">Cache favorite albums</string>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="settings_clear_cache_title">Clear cache?</string>
+    <string name="settings_clear_cache_text">All downloaded tracks, covers and album data will be deleted. The app will keep working with the server.</string>
+    <string name="settings_clear">Clear</string>
+    <string name="settings_cache_cleared">Cache cleared</string>
+    <string name="settings_folder_error">Could not grant folder access</string>
+
+    <!-- Настройка главной экрана -->
+    <string name="home_customize_hint">Drag items to reorder. Use switches to show or hide them.</string>
+    <string name="home_customize_drag">Drag item</string>
+    <string name="home_customize_close">Pull down from the top edge to close</string>
+    <string name="home_customize_close_bottom">Scroll to the bottom, then swipe down to close</string>
+    <string name="home_element_greeting">Greeting</string>
+    <string name="home_element_my_wave">My Wave</string>
+    <string name="home_element_snippets">Snippets</string>
+    <string name="home_element_random_artist">Random artist</string>
+    <string name="home_element_genres">Genres</string>
+    <string name="home_element_recently_added">Recently added</string>
+    <string name="home_element_most_played">Most played</string>
+
+    <!-- Профиль -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_admin">Admin</string>
+    <string name="profile_session">Session</string>
+    <string name="profile_user">User</string>
+    <string name="profile_server">Server</string>
+    <string name="profile_logout">Sign out</string>
+    <string name="profile_logout_title">Sign out?</string>
+    <string name="profile_logout_text">The session will end and you will return to the sign-in screen.</string>
+    <string name="profile_security">Security</string>
+    <string name="profile_change_password">Change password</string>
+    <string name="profile_change_password_hint">The new password is saved on the server</string>
+    <string name="profile_users">Users</string>
+    <string name="profile_add_user">Add user</string>
+    <string name="profile_role_admin">Admin</string>
+    <string name="profile_role_user">User</string>
+    <string name="profile_new_user">New user</string>
+    <string name="profile_login_hint">Username</string>
+    <string name="profile_email_hint">Email (optional)</string>
+    <string name="profile_password_mismatch">Passwords do not match</string>
+    <string name="profile_new_password">New password</string>
+    <string name="profile_repeat_password">Repeat password</string>
+    <string name="profile_change">Change</string>
+    <string name="profile_create">Create</string>
+    <string name="profile_app">App</string>
+    <string name="profile_password_changed">Password changed</string>
+    <string name="profile_password_error">Could not change password</string>
+    <string name="profile_user_created">User %1$s created</string>
+    <string name="profile_user_error">Could not create user</string>
+    <string name="favorites_offline_only">Downloaded only</string>
+    <string name="favorites_offline_banner">No connection — showing favorites from cache</string>
+    <string name="favorites_downloaded_albums">Downloaded albums</string>
+    <string name="favorites_downloaded_playlists">Downloaded playlists</string>
+    <string name="favorites_downloaded_songs">Downloaded songs</string>
+    <string name="common_error">Error</string>
+    <string name="artist_top_songs">Popular tracks</string>
+    <string name="artist_biography">Biography</string>
+    <string name="artist_expand">Read more</string>
+    <string name="common_collapse">Collapse</string>
+    <string name="common_more">More</string>
+    <string name="player_lyrics">Lyrics</string>
+    <string name="player_lyrics_not_found">Lyrics not found</string>
+    <string name="player_track_art">Track cover</string>
+    <string name="player_track_title">Track title</string>
+    <string name="player_track_artist">Artist</string>
+    <string name="section_list_title">List</string>
+    <string name="section_unavailable">Section unavailable</string>
+    <string name="album_download">Download album</string>
+    <string name="download_all_tracks">All tracks for offline playback</string>
+    <string name="permissions_title">First-run permissions</string>
+    <string name="permissions_text">The app needs notifications (music controls), Bluetooth headphone access and local network access — without it Subsonic/Navidrome on your network will be unavailable.</string>
+    <string name="permissions_allow">Allow</string>
+    <string name="permissions_later">Later</string>
+    <string name="home_session_missing">No active session</string>
+    <string name="home_catalog_error">Could not load the catalog</string>
+    <string name="playlist_unavailable">Playlist unavailable: no connection and no cache</string>
+    <string name="playlist_enter_name">Enter a name</string>
+    <string name="playlist_read_image_error">Could not read the image</string>
+    <string name="playlist_local_only">Cover saved on this device only: the server rejected the image</string>
+    <string name="playlist_remove_server_error">Could not remove the cover on the server — local copy deleted</string>
+    <string name="playlist_order_error">Could not save order: %1$s</string>
+    <string name="playlist_load_tracks_error">Could not load tracks</string>
+    <string name="playlist_operation_error">Operation failed</string>
+    <string name="player_lyrics_load_error">Could not load lyrics: %1$s</string>
+    <string name="player_lyrics_error">Load error</string>
+    <string name="player_similar_error_detailed">Could not find similar tracks: %1$s</string>
+    <string name="snippets_load_error">Could not load snippets</string>
+    <string name="snippets_load_more_error">Could not load more</string>
+    <string name="snippets_like_error">Could not like: %1$s</string>
+    <string name="favorites_server_error_detailed">Server error: %1$s</string>
+    <string name="favorites_network_error_detailed">Network error: %1$s</string>
+    <string name="favorites_unstar_error">Could not remove favorite: %1$s</string>
+    <string name="artist_no_artists">No artists in the catalog</string>
+    <string name="wave_no_tracks">No tracks for the wave — check your favorites</string>
+    <string name="cache_channel_name">Music caching</string>
+    <string name="cache_channel_desc">Offline track download progress</string>
+    <string name="cache_progress">%1$d of %2$d tracks%3$s</string>
+    <string name="cache_preparing">Preparing…</string>
+    <string name="cache_in_progress">Caching: %1$s</string>
+    <string name="cache_title">Favorites cache</string>
+    <string name="cache_done">Done</string>
+    <string name="cache_done_summary">Done: %1$s — %2$s</string>
+    <string name="cache_downloaded_summary">Downloaded %1$d of %2$d tracks — %3$s</string>
+    <string name="cache_track_error">Track %1$s: %2$s</string>
+    <string name="cache_metadata_error">Could not save data: %1$s — retry</string>
+    <string name="cache_nothing_to_retry">Nothing to retry</string>
+    <string name="cache_all_downloaded">All tracks are already downloaded</string>
+
+    <!-- Year in review -->
+    <string name="year_review_title">Year in Review</string>
+    <string name="year_review_open">Year in Review</string>
+    <string name="year_review_artist">Favorite artist</string>
+    <string name="year_review_album">Most played album</string>
+    <string name="year_review_playlist">Most played playlist</string>
+    <string name="year_review_track">Most played track</string>
+    <string name="year_review_total">Music was with you</string>
+    <string name="year_review_hours_minutes">≈ %1$d hr %2$d min</string>
+    <string name="year_review_minutes">≈ %d min</string>
+    <string name="year_review_no_data">Not enough data</string>
+    <string name="year_review_error">Could not load your year in review</string>
+    <string name="year_review_estimate_note">Estimated from cumulative server play counts, not exact listening time this year</string>
+    <plurals name="year_review_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
+
+    <!-- Crossfade (local feature of the app) -->
+    <string name="crossfade_settings">Crossfade</string>
+    <string name="crossfade_title">Smooth transition</string>
+    <string name="crossfade_global">For all tracks</string>
+    <string name="crossfade_favorites">Favorites</string>
+    <string name="crossfade_mode_inherit">Use global setting</string>
+    <string name="crossfade_mode_off">Off</string>
+    <string name="crossfade_seconds">%1$d s</string>
+    <string name="crossfade_hint">Crossfade applies when a track ends on its own. Skipping manually starts the next track immediately.</string>
+    <string name="crossfade_value">Current: %1$s</string>
+</resources>

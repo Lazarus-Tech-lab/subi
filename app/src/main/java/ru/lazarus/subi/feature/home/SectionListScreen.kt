@@ -24,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.domain.model.HomeSectionContent
 
@@ -46,10 +48,10 @@ fun SectionListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(section?.title ?: "Список") },
+                title = { Text(section?.title ?: stringResource(R.string.section_list_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -80,13 +82,13 @@ fun SectionListScreen(
                 is HomeSectionContent.Playlists -> items(content.items, key = { it.id }) { playlist ->
                     ListRow(
                         title = playlist.name,
-                        subtitle = "${playlist.songCount} треков",
-                        coverArt = homeViewModel.coverArtUrl(playlist.coverArt),
+                        subtitle = stringResource(R.string.home_songs_count, playlist.songCount),
+                        coverArt = homeViewModel.playlistCoverUrl(playlist.id, playlist.coverArt),
                         onClick = { onPlaylistClick(playlist.id) },
                     )
                 }
 
-                null -> item { Text("Секция недоступна") }
+                null -> item { Text(stringResource(R.string.section_unavailable)) }
             }
         }
     }

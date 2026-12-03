@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.feature.album.AlbumActionTarget
 import ru.lazarus.subi.feature.album.AlbumActionsSheet
@@ -77,9 +79,11 @@ fun SearchScreen(
     onArtistClick: (Artist) -> Unit = {},
     // По умолчанию тап по треку запускает очередь из результатов поиска
     onSongClick: (Song) -> Unit = { viewModel.playSong(it) },
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
+    var actionsSong by remember { mutableStateOf<Song?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
@@ -176,6 +180,7 @@ fun SearchScreen(
                                     starred = album.starred != null,
                                 )
                             },
+                            onTrackMore = { actionsSong = it },
                         )
                     }
 
@@ -201,9 +206,32 @@ fun SearchScreen(
                 albumActions?.let { target ->
                     AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
                 }
+                SearchTrackActions(
+                    song = actionsSong,
+                    onAddToPlaylist = { song -> onAddToPlaylist(song.id, song.title) },
+                    onPlayNext = viewModel::playNext,
+                    onDismiss = { actionsSong = null },
+                )
             }
         }
     }
+}
+
+/** Контекстное меню найденного трека. */
+@Composable
+private fun SearchTrackActions(
+    song: Song?,
+    onAddToPlaylist: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (song == null) return
+    TrackActionsSheet(
+        title = song.title,
+        onAddToPlaylist = { onAddToPlaylist(song) },
+        onPlayNext = { onPlayNext(song) },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -305,6 +333,7 @@ private fun SearchResultsView(
     onSongClick: (Song) -> Unit,
     getCoverArt: (String?, Int) -> Any?,
     onAlbumLongClick: (Album) -> Unit,
+    onTrackMore: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -371,6 +400,7 @@ private fun SearchResultsView(
                         onClick = { onSongClick(song) },
                         artworkModel = getCoverArt(song.coverArt, COVER_ART_SIZE),
                         isTrack = true,
+                        onMore = { onTrackMore(song) },
                     )
                 }
             }
@@ -420,6 +450,7 @@ private fun SearchResultItem(
     artworkModel: Any? = null,
     isTrack: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -470,6 +501,11 @@ private fun SearchResultItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+        }
+        if (onMore != null) {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.track_actions))
             }
         }
     }

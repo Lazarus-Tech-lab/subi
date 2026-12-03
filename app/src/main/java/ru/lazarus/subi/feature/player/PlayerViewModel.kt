@@ -1,9 +1,11 @@
 package ru.lazarus.subi.feature.player
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +53,7 @@ private const val SIMILAR_COUNT = 20
 class PlayerViewModel
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     private val controller: PlayerController,
     private val musicCache: MusicCacheRepository,
     private val extras: PlayerExtrasRepository,
@@ -102,7 +105,7 @@ constructor(
                                     .getOrNull()
                                     ?.value
                             if (text.isNullOrBlank()) {
-                                LyricsUiState(error = "Текст не найден")
+                                LyricsUiState(error = context.getString(R.string.player_lyrics_not_found))
                             } else {
                                 LyricsUiState(plain = text)
                             }
@@ -110,7 +113,7 @@ constructor(
                     }
                 }.getOrElse { error ->
                     android.util.Log.w("SubiLyrics", "Не удалось загрузить текст: ${error.message}")
-                    LyricsUiState(error = error.message ?: "Ошибка загрузки")
+                    LyricsUiState(error = error.message ?: context.getString(R.string.player_lyrics_error))
                 }
             // Не перезаписываем результат, если за время запроса сменился трек
             if (state.value.current?.id == track.id) _lyrics.value = result
