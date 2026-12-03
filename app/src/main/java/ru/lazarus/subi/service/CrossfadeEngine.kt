@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.domain.model.EXTRA_CROSSFADE_MS
+import ru.lazarus.subi.domain.model.crossfadeContinuationMs
 import ru.lazarus.subi.domain.model.crossfadeMs
 
 /**
@@ -45,6 +46,7 @@ internal class CrossfadeEngine(
     private var state = State.IDLE
     private var fadeMs = 0
     private var fadeItemId: String? = null
+    private var lastMediaId: String? = null
     private var startedAt = 0L
 
     private enum class State { IDLE, PREPARING, FADING, HANDOFF }
@@ -262,11 +264,21 @@ internal class CrossfadeEngine(
                         "fadeItemId=$fadeItemId mainPos=${mainPlayer.currentPosition}",
                 )
                 if (state == State.HANDOFF) return
-                if (state == State.FADING &&
-                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
-                    mediaItem?.mediaId == fadeItemId
-                ) {
-                    handoff()
+                // Пропуск overlap делаем на ЛЮБОЙ автоматической смене трека,
+                // когда у очереди включён переход — состояние движка может быть
+                // IDLE/PREPARING (переход не успел подготовиться), но начинать
+                // следующий трек с нуля всё равно нельзя. Первый трек очереди
+                // не трогаем: у него ещё нет предыдущего.
+                val previousId = lastMediaId
+                lastMediaId = mediaItem?.mediaId
+                val configured = mediaItem?.crossfadeMs() ?: 0
+                val advanced = previousId != null && previousId != mediaItem?.mediaId
+                val hasFade = configured > 0 && mainPlayer.repeatMode != Player.REPEAT_MODE_ONE
+                // У onMediaItemTransition свои константы (MEDIA_ITEM_TRANSITION_REASON_*),
+                // а не DISCONTINUITY_REASON_*: авто-переход — это 1, а 0 — REPEAT
+                val autoAdvance = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                if (autoAdvance && advanced && hasFade) {
+                    handoff(configured)
                 } else {
                     cancelFade("onMediaItemTransition reason=$reason state=$state id=${mediaItem?.mediaId}")
                 }
@@ -301,50 +313,76 @@ internal class CrossfadeEngine(
     /**
      * Основной плеер переключился на следующий трек: после завершения перехода
      * выравниваем позиции и за 150 мс возвращаем звук основному плееру.
+     *
+     * Позицию берём из длительности перехода, а не из второго плеера: он может
+     * не успеть проиграть overlap из-за буферизации, и тогда трек начинался
+     * заново с нуля. Теперь следующий трек всегда продолжается с позиции
+     * «начало + длительность перехода».
      */
-    private fun handoff() {
+    private fun handoff(configuredFadeMs: Int) {
         val secondary = fadePlayer
-        if (secondary == null || !secondary.isPlaying) {
-            cancelFade("handoff: secondary null=${secondary == null} isPlaying=${secondary?.isPlaying}")
-            return
-        }
-        val target = secondary.currentPosition.coerceAtLeast(0L)
-        if (target < fadeMs / 2) {
-            cancelFade("handoff: target=$target < fadeMs/2=${fadeMs / 2}")
-            return
-        }
-
+        val wasFading = state == State.FADING
+        if (configuredFadeMs > 0) fadeMs = configuredFadeMs
+        val target = overlapPositionMs()
         state = State.HANDOFF
         log(
-            "HANDOFF target=${target}ms fadeMs=$fadeMs secondaryPos=${secondary.currentPosition} " +
+            "HANDOFF target=${target}ms configured=$configuredFadeMs fadeMs=$fadeMs wasFading=$wasFading " +
+                "secondaryPos=${secondary?.currentPosition} secondaryPlaying=${secondary?.isPlaying} " +
                 "mainPos=${mainPlayer.currentPosition} mainPlaying=${mainPlayer.isPlaying}",
         )
+        // Звук основного плеера к этому моменту выключен рэмпом — двигаем
+        // позицию сразу, не дожидаясь готовности следующего media period
+        mainPlayer.seekTo(target)
         handoffJob?.cancel()
         handoffJob =
             scope.launch {
                 delay(seekDelayMs)
-                mainPlayer.seekTo(target)
-                mainPlayer.volume = 0f
-                secondary.volume = 1f
-
-                val start = SystemClock.elapsedRealtime()
-                while (isActive) {
-                    val progress =
-                        ((SystemClock.elapsedRealtime() - start).toFloat() / handoffMs).coerceIn(0f, 1f)
-                    mainPlayer.volume = progress
-                    secondary.volume = 1f - progress
-                    if (progress >= 1f) break
-                    delay(20L)
+                // ExoPlayer мог отложить seek до буферизации — повторяем,
+                // пока трек всё ещё в начале
+                for (attempt in 0 until 5) {
+                    if (mainPlayer.currentPosition >= target / 2) break
+                    mainPlayer.seekTo(target)
+                    delay(seekDelayMs)
                 }
-                mainPlayer.volume = 1f
-                secondary.volume = 0f
-                secondary.playWhenReady = false
-                secondary.stop()
-                secondary.clearMediaItems()
+                if (wasFading && secondary != null && secondary.isPlaying) {
+                    mainPlayer.volume = 0f
+                    secondary.volume = 1f
+
+                    val start = SystemClock.elapsedRealtime()
+                    while (isActive) {
+                        val progress =
+                            ((SystemClock.elapsedRealtime() - start).toFloat() / handoffMs).coerceIn(0f, 1f)
+                        mainPlayer.volume = progress
+                        secondary.volume = 1f - progress
+                        if (progress >= 1f) break
+                        delay(20L)
+                    }
+                    mainPlayer.volume = 1f
+                    secondary.volume = 0f
+                } else {
+                    // Переход не прозвучал (второй плеер буферизовался/ошибся) —
+                    // всё равно продолжаем с начала + overlap, без тишины
+                    mainPlayer.volume = 1f
+                    secondary?.volume = 0f
+                }
+                secondary?.run {
+                    playWhenReady = false
+                    stop()
+                    clearMediaItems()
+                }
                 fadeItemId = null
                 state = State.IDLE
                 log("handoff done mainPos=${mainPlayer.currentPosition} mainVol=${mainPlayer.volume}")
             }
+    }
+
+    /** Позиция продолжения: не меньше перехода, но не дальше половины трека. */
+    private fun overlapPositionMs(): Long {
+        val nextDuration =
+            fadePlayer?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }
+                ?: mainPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+                ?: Long.MAX_VALUE
+        return crossfadeContinuationMs(fadeMs, fadePlayer?.currentPosition ?: 0L, nextDuration)
     }
 
     /** Отменить незавершённый переход и вернуть громкость основного плеера. */

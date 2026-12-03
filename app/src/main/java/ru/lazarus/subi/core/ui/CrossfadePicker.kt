@@ -39,6 +39,10 @@ fun crossfadeSettingText(setting: CrossfadeSetting): String = when {
  *
  * Для альбома, плейлиста и избранного доступен переключатель «как глобально»;
  * у глобальной настройки его нет — 0 секунд означает «выключен».
+ *
+ * [onSelect] только применяет значение и не закрывает окно (в том числе при
+ * снятии «как глобально»). [onDone] вызывается после выбора ползунком —
+ * вызывающие экраны могут закрыть окно именно в этот момент.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,6 +51,7 @@ fun CrossfadeSliderSheet(
     current: CrossfadeSetting,
     allowInherit: Boolean = false,
     onSelect: (CrossfadeSetting) -> Unit,
+    onDone: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var seconds by remember { mutableFloatStateOf(current.seconds.toFloat()) }
@@ -106,11 +111,13 @@ fun CrossfadeSliderSheet(
                 if (inherit) inherit = false
             },
             onValueChangeFinished = {
-                if (!inherit) onSelect(CrossfadeSetting.fromSeconds(seconds.toInt()))
+                // Ползунок доступен и при «как глобально»: тап по дорожке
+                // снимает галочку и сразу применяет выбранное значение
+                onSelect(CrossfadeSetting.fromSeconds(seconds.toInt()))
+                onDone()
             },
             valueRange = 0f..10f,
             steps = 9,
-            enabled = !inherit,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
         Row(

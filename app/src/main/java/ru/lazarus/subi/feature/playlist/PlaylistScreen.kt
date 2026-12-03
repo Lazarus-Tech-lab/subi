@@ -287,10 +287,8 @@ fun PlaylistScreen(
             title = stringResource(R.string.crossfade_title),
             current = state.crossfade,
             allowInherit = true,
-            onSelect = {
-                viewModel.setCrossfade(it)
-                showCrossfade = false
-            },
+            onSelect = { viewModel.setCrossfade(it) },
+            onDone = { showCrossfade = false },
             onDismiss = { showCrossfade = false },
         )
     }

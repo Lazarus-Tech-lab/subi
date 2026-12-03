@@ -54,3 +54,20 @@ sealed interface CrossfadeSource {
 
 /** Длительность перехода из `extras` текущего MediaItem (0 — выключен). */
 fun MediaItem.crossfadeMs(): Int = mediaMetadata.extras?.getInt(EXTRA_CROSSFADE_MS, 0) ?: 0
+
+/**
+ * Позиция, с которой должен продолжить основной плеер после перехода.
+ *
+ * Следующий трек продолжается минимум с [fadeMs] от своего начала — иначе
+ * слушатель слышит уже звучавший фрагмент заново. Позиция второго плеера
+ * учитывается, если он ушёл дальше (переход начался позже). Пропуск никогда
+ * не выходит за половину трека.
+ */
+internal fun crossfadeContinuationMs(
+    fadeMs: Int,
+    secondaryPositionMs: Long,
+    nextDurationMs: Long,
+): Long {
+    val limit = if (nextDurationMs > 0) nextDurationMs / 2 else Long.MAX_VALUE
+    return maxOf(fadeMs.toLong(), secondaryPositionMs.coerceAtLeast(0L)).coerceAtMost(limit)
+}
