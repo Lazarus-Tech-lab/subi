@@ -257,6 +257,7 @@
     <string name="settings_offline">Офлайн</string>
     <string name="settings_auto_cache">Автоматически кэшировать избранное</string>
     <string name="settings_auto_cache_albums">Кэшировать избранные альбомы</string>
+    <string name="settings_auto_cache_playlists">Кэшировать избранные плейлисты</string>
     <string name="settings_clear_cache">Очистить кэш</string>
     <string name="settings_clear_cache_title">Очистить кэш?</string>
     <string name="settings_clear_cache_text">Будут удалены все скачанные треки, обложки и данные альбомов. Приложение продолжит работать с сервером.</string>
@@ -364,6 +365,8 @@
     <string name="cache_metadata_error">Не удалось сохранить данные: %1$s — повторите</string>
     <string name="cache_nothing_to_retry">Нечего повторять</string>
     <string name="cache_all_downloaded">Все треки уже скачаны</string>
+    <string name="cache_no_favorite_playlists">В избранном нет плейлистов</string>
+    <string name="cache_failed_playlists">Скачано %1$d из %2$d плейлистов</string>
 
     <!-- Итоги года -->
     <string name="year_review_title">Итоги года</string>

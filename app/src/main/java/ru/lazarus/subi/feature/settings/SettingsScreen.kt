@@ -140,6 +140,11 @@ fun SettingsScreen(
                 checked = settings.autoCacheFavoriteAlbums,
                 onCheckedChange = viewModel::setAutoCacheFavoriteAlbums,
             )
+            SwitchRow(
+                text = stringResource(R.string.settings_auto_cache_playlists),
+                checked = settings.autoCacheFavoritePlaylists,
+                onCheckedChange = viewModel::setAutoCacheFavoritePlaylists,
+            )
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { confirmClearCache = true },

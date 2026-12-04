@@ -82,6 +82,11 @@ constructor(
         if (enabled) FavoriteCacheService.startFavoriteAlbums(context)
     }
 
+    fun setAutoCacheFavoritePlaylists(enabled: Boolean) = viewModelScope.launch {
+        settingsStore.setAutoCacheFavoritePlaylists(enabled)
+        if (enabled) FavoriteCacheService.startFavoritePlaylists(context)
+    }
+
     fun useAppCache() = viewModelScope.launch {
         settingsStore.setCacheLocation(CacheLocation.APP)
     }

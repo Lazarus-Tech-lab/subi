@@ -253,6 +253,7 @@
     <string name="settings_offline">Offline</string>
     <string name="settings_auto_cache">Auto-cache favorites</string>
     <string name="settings_auto_cache_albums">Cache favorite albums</string>
+    <string name="settings_auto_cache_playlists">Cache favorite playlists</string>
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_clear_cache_title">Clear cache?</string>
     <string name="settings_clear_cache_text">All downloaded tracks, covers and album data will be deleted. The app will keep working with the server.</string>
@@ -360,6 +361,8 @@
     <string name="cache_metadata_error">Could not save data: %1$s — retry</string>
     <string name="cache_nothing_to_retry">Nothing to retry</string>
     <string name="cache_all_downloaded">All tracks are already downloaded</string>
+    <string name="cache_no_favorite_playlists">No favorite playlists</string>
+    <string name="cache_failed_playlists">Downloaded %1$d of %2$d playlists</string>
 
     <!-- Year in review -->
     <string name="year_review_title">Year in Review</string>

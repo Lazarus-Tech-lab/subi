@@ -109,6 +109,8 @@ class FavoriteCacheService : Service() {
                             request.playlistId != null ->
                                 cacheCollection(request.playlistId, isAlbum = false)
 
+                            request.favoritePlaylists -> cacheFavoritePlaylists()
+
                             request.favoriteAlbums -> cacheFavoriteAlbums()
 
                             request.retryFailed -> retryFailedTracks()
@@ -350,6 +352,34 @@ class FavoriteCacheService : Service() {
         return WorkResult(lastSummary, downloaded = downloadedTracks, failed = failedCount)
     }
 
+    private suspend fun cacheFavoritePlaylists(): WorkResult {
+        val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+        val playlists = client.getPlaylists().playlist
+        if (playlists.isEmpty()) {
+            lastSummary = getString(R.string.cache_no_favorite_playlists)
+            return WorkResult(lastSummary)
+        }
+
+        var failedCount = 0
+        var downloadedTracks = 0
+        for (playlist in playlists) {
+            if (cancelled) break
+            runCatching { cacheCollection(playlist.id, isAlbum = false) }
+                .onSuccess { downloadedTracks += it.downloaded }
+                .onFailure {
+                    failedCount++
+                    android.util.Log.w(TAG, "Плейлист ${playlist.name}: ${it.message}")
+                }
+        }
+        lastSummary =
+            if (failedCount == 0) {
+                getString(R.string.cache_done)
+            } else {
+                getString(R.string.cache_failed_playlists, failedCount, playlists.size)
+            }
+        return WorkResult(lastSummary, downloaded = downloadedTracks, failed = failedCount)
+    }
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
@@ -461,6 +491,7 @@ class FavoriteCacheService : Service() {
         private data class Request(
             val albumId: String? = null,
             val playlistId: String? = null,
+            val favoritePlaylists: Boolean = false,
             val favoriteAlbums: Boolean = false,
             val retryFailed: Boolean = false,
             /**
@@ -484,7 +515,10 @@ class FavoriteCacheService : Service() {
         fun startAlbum(context: Context, albumId: String, silent: Boolean = false) = start(context, Request(albumId = albumId, silent = silent))
 
         /** Скачать плейлист по id. */
-        fun startPlaylist(context: Context, playlistId: String) = start(context, Request(playlistId = playlistId))
+        fun startPlaylist(context: Context, playlistId: String, silent: Boolean = false) = start(context, Request(playlistId = playlistId, silent = silent))
+
+        /** Авто-кэш избранных плейлистов: сохраняем каждый плейлист из списка. */
+        fun startFavoritePlaylists(context: Context) = start(context, Request(favoritePlaylists = true))
 
         /** Скачать все избранные альбомы целиком (настройка «Кэшировать избранные альбомы»). */
         fun startFavoriteAlbums(context: Context) = start(context, Request(favoriteAlbums = true))

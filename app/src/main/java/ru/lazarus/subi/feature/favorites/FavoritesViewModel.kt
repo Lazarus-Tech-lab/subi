@@ -217,6 +217,14 @@ constructor(
                         FavoriteCacheService.startAlbum(context, it.id, silent = true)
                     }
                 }
+                if (settings.autoCacheFavoritePlaylists) {
+                    // Плейлисты кэшируются целиком: и треки, и сама коллекция
+                    // (через сохранение шапки в кэш и скачивание треков).
+                    // Тихо — итоговое уведомление «Уже скачано» не показываем
+                    playlistsList.forEach { playlist ->
+                        FavoriteCacheService.startPlaylist(context, playlist.id, silent = true)
+                    }
+                }
 
                 // Дозагружаем обложки для треков, скачанных до появления
                 // локального кэша обложек (ensure сама пропустит существующие)

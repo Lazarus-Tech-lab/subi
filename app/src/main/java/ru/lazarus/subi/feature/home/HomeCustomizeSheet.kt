@@ -38,6 +38,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -78,6 +82,35 @@ fun HomeCustomizeSheet(
             if (!sheetState.isVisible) onDismiss()
         }
     }
+
+    // Когда список уже вверху, свайп вниз должен закрывать панель — как обычный
+    // жест шторки. Используем nested scroll, чтобы не перехватывать перетаскивание
+    // строк за ручку (оно идёт через pointerInput и сюда не попадает).
+    val closeSheetState = rememberUpdatedState({ closeSheet() })
+    val draggingIndexState = rememberUpdatedState(draggingIndex)
+    var overscroll by remember { mutableFloatStateOf(0f) }
+    val overscrollConnection =
+        remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (draggingIndexState.value < 0 && !listState.canScrollBackward) {
+                        if (available.y > 0f) {
+                            overscroll += available.y
+                            if (overscroll > 16f) closeSheetState.value()
+                        } else if (available.y < 0f) {
+                            overscroll = 0f
+                        }
+                    } else {
+                        overscroll = 0f
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -121,7 +154,8 @@ fun HomeCustomizeSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .nestedScroll(overscrollConnection),
             state = listState,
         ) {
             itemsIndexed(settings, key = { _, setting -> setting.key }) { index, setting ->

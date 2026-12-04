@@ -1,15 +1,17 @@
 package ru.lazarus.subi.feature.genre
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,7 +102,9 @@ fun GenresCarousel(
                 }
             }
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Как у «Недавно добавленных»: зазор даёт padding карточки (4+4),
+            // дополнительного spacedBy нет
+            LazyRow(contentPadding = PaddingValues(start = 4.dp)) {
                 items(genres, key = { it.name }) { genre ->
                     GenreTile(
                         genre = genre,
@@ -115,6 +119,7 @@ fun GenresCarousel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GenreTile(
     genre: UserGenre,
@@ -126,8 +131,7 @@ private fun GenreTile(
     val scheme = MaterialTheme.colorScheme
     val palette = listOf(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primaryContainer)
     val seed = genre.name.fold(0) { acc, char -> acc * 31 + char.code }
-    // Подложка приглушена к чёрному: цвета светлой темы (primaryContainer и
-    // др.) светлые, и белый текст на них сливался бы с фоном.
+    // Подложка под обложкой: если картинки нет, остаётся цветной градиент
     val gradient =
         Brush.linearGradient(
             listOf(
@@ -135,72 +139,64 @@ private fun GenreTile(
                 lerp(palette[(seed / 7).mod(palette.size)], Color.Black, 0.65f),
             ),
         )
-    // Scrim лежит поверх фона (и градиента, и обложки) и сильнее там, где
-    // текст: наверху у названия, внизу у счётчика. Обложка остаётся видна
-    // в середине плитки.
-    val scrim =
-        Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.86f),
-            0.35f to Color.Black.copy(alpha = 0.58f),
-            0.65f to Color.Black.copy(alpha = 0.58f),
-            1f to Color.Black.copy(alpha = 0.86f),
-        )
-    val textColor = Color.White
-    Card(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 140.dp),
-        colors =
-        CardDefaults.cardColors(
-            containerColor = scheme.primaryContainer,
-            contentColor = textColor,
-        ),
+    // Как карточка «Недавно добавленных»: квадратная обложка со скруглением,
+    // название и число исполнителей — под ней, без текста поверх картинки
+    Column(
+        modifier = modifier
+            .combinedClickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
     ) {
-        Box(Modifier.fillMaxSize()) {
-            // Градиент из цветов темы — стабильный для названия жанра.
-            // Если по id нашёлся URL обложки, она ложится поверх градиента.
-            Box(Modifier.fillMaxSize().background(gradient))
-            // Пока полная обложка в пути, показываем её маленькую копию:
-            // растянутая на плитку, она выглядит размытой (blur-up без
-            // Modifier.blur — он не работает до Android 12, docs/UX.md §2.1).
-            val preview = previewModel(genre.coverArt)
-            if (preview != null) {
-                AsyncImage(
-                    model = preview,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            // Полная обложка ложится поверх и сменяет размытое превью.
-            val artwork = coverModel(genre.coverArt)
-            if (artwork != null) {
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Box(Modifier.fillMaxSize().background(scrim))
-            Column(
-                modifier = Modifier.fillMaxSize().padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = genre.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                genre.artistCount?.let { count ->
-                    Text(
-                        text = pluralStringResource(R.plurals.genre_artists_count, count, count),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor,
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .padding(bottom = 8.dp),
+            colors =
+            CardDefaults.cardColors(
+                containerColor = scheme.surfaceContainerHighest,
+            ),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Box(Modifier.fillMaxSize().background(gradient)) {
+                // Пока полная обложка в пути, показываем её маленькую копию
+                val preview = previewModel(genre.coverArt)
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                // Полная обложка ложится поверх и сменяет размытое превью
+                val artwork = coverModel(genre.coverArt)
+                if (artwork != null) {
+                    AsyncImage(
+                        model = artwork,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
+        }
+        Text(
+            text = genre.name,
+            style = MaterialTheme.typography.titleSmall,
+            color = scheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        genre.artistCount?.let { count ->
+            Text(
+                text = pluralStringResource(R.plurals.genre_artists_count, count, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp),
+            )
         }
     }
 }

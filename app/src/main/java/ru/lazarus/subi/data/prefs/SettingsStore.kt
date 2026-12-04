@@ -36,6 +36,8 @@ data class AppSettings(
     val autoCacheFavorites: Boolean = false,
     /** Кэшировать целиком избранные альбомы (не только отдельные треки). */
     val autoCacheFavoriteAlbums: Boolean = false,
+    /** Кэшировать целиком избранные плейлисты (не только отдельные треки). */
+    val autoCacheFavoritePlaylists: Boolean = false,
     /** Имена типов секций главной, которые пользователь выключил;
      *  здесь же хранятся служебные элементы («snippets», «greeting»…). */
     val disabledHomeSections: Set<String> = emptySet(),
@@ -77,6 +79,7 @@ constructor(
                 customCacheUri = prefs[KEY_CACHE_URI],
                 autoCacheFavorites = prefs[KEY_AUTO_CACHE] ?: false,
                 autoCacheFavoriteAlbums = prefs[KEY_AUTO_CACHE_ALBUMS] ?: false,
+                autoCacheFavoritePlaylists = prefs[KEY_AUTO_CACHE_PLAYLISTS] ?: false,
                 disabledHomeSections = prefs[KEY_DISABLED_SECTIONS] ?: emptySet(),
                 homeOrder =
                 prefs[KEY_HOME_ORDER]
@@ -113,6 +116,10 @@ constructor(
 
     suspend fun setAutoCacheFavoriteAlbums(enabled: Boolean) = edit {
         it[KEY_AUTO_CACHE_ALBUMS] = enabled
+    }
+
+    suspend fun setAutoCacheFavoritePlaylists(enabled: Boolean) = edit {
+        it[KEY_AUTO_CACHE_PLAYLISTS] = enabled
     }
 
     /** Глобальный плавный переход (для всех очередей без своего правила). */
@@ -152,6 +159,7 @@ constructor(
         val KEY_CACHE_URI = stringPreferencesKey("cache_tree_uri")
         val KEY_AUTO_CACHE = booleanPreferencesKey("auto_cache_favorites")
         val KEY_AUTO_CACHE_ALBUMS = booleanPreferencesKey("auto_cache_favorite_albums")
+        val KEY_AUTO_CACHE_PLAYLISTS = booleanPreferencesKey("auto_cache_favorite_playlists")
         val KEY_DISABLED_SECTIONS = stringSetPreferencesKey("disabled_home_sections")
         val KEY_HOME_ORDER = stringPreferencesKey("home_order")
         val KEY_CROSSFADE = stringPreferencesKey("crossfade_mode")
