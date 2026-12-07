@@ -46,6 +46,7 @@
     <!-- Поиск -->
     <string name="back">Back</string>
     <string name="search_placeholder">Artist, album or track</string>
+    <string name="search_field_label">Search</string>
     <string name="clear_search">Clear search</string>
     <string name="search_artists">Artists</string>
     <string name="search_albums">Albums</string>

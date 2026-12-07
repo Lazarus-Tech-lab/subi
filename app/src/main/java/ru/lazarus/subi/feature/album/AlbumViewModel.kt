@@ -146,6 +146,7 @@ constructor(
                 }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }
+                musicCache.setAlbumStarred(albumId, !starred)
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
         }
     }

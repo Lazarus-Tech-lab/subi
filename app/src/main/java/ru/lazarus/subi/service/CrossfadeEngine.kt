@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.core.util.AudioExtractors
 import ru.lazarus.subi.domain.model.EXTRA_CROSSFADE_MS
 import ru.lazarus.subi.domain.model.crossfadeContinuationMs
 import ru.lazarus.subi.domain.model.crossfadeMs
@@ -203,7 +204,9 @@ internal class CrossfadeEngine(
         val player =
             ExoPlayer
                 .Builder(context)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(dataSourceFactory, AudioExtractors.factory()),
+                )
                 // Второй плеер не должен забирать аудиофокус у основного
                 .setAudioAttributes(
                     AudioAttributes

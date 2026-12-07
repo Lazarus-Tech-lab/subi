@@ -29,4 +29,6 @@ data class CachedTrackEntity(
      * с порядком при доступном сервере.
      */
     val starredIndex: Int? = null,
+    /** Область кэша: хеш пары (сервер, логин). Пусто — запись старой схемы. */
+    val serverKey: String = "",
 )

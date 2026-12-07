@@ -33,6 +33,8 @@ class SubsonicClient(
     private val apiVersion: String = AuthSigner.API_VERSION,
     private val json: Json = defaultJson,
     private val httpClient: OkHttpClient = defaultHttpClient,
+    /** Кэш JSON-ответов каталога; в приложении поставляется Hilt'ом. */
+    private val responseCache: SubsonicResponseCache? = null,
 ) {
     val api: SubsonicApi by lazy {
         Retrofit
@@ -42,6 +44,7 @@ class SubsonicClient(
                 httpClient
                     .newBuilder()
                     .addInterceptor(AuthInterceptor(user, password))
+                    .apply { responseCache?.let { addInterceptor(ApiCacheInterceptor(it)) } }
                     .build(),
             ).addConverterFactory(SubsonicConverterFactory.create(json))
             .build()
@@ -236,7 +239,7 @@ class SubsonicClient(
         playlistId: String? = null,
         name: String? = null,
         songIds: List<String>? = null,
-    ): PlaylistWithSongs = api.createPlaylist(playlistId, name, songIds)
+    ): PlaylistWithSongs = writeAndInvalidate { api.createPlaylist(playlistId, name, songIds) }
 
     /** Обновить плейлист. */
     suspend fun updatePlaylist(
@@ -246,17 +249,19 @@ class SubsonicClient(
         public: Boolean? = null,
         songIdsToAdd: List<String>? = null,
         songIndicesToRemove: List<Int>? = null,
-    ): EmptyPayload = api.updatePlaylist(
-        playlistId,
-        name,
-        comment,
-        public,
-        songIdsToAdd,
-        songIndicesToRemove,
-    )
+    ): EmptyPayload = writeAndInvalidate {
+        api.updatePlaylist(
+            playlistId,
+            name,
+            comment,
+            public,
+            songIdsToAdd,
+            songIndicesToRemove,
+        )
+    }
 
     /** Удалить плейлист. */
-    suspend fun deletePlaylist(id: String): EmptyPayload = api.deletePlaylist(id)
+    suspend fun deletePlaylist(id: String): EmptyPayload = writeAndInvalidate { api.deletePlaylist(id) }
 
     // ─── Media Retrieval ────────────────────────────────────────────────
 
@@ -344,20 +349,20 @@ class SubsonicClient(
         ids: List<String>? = null,
         albumIds: List<String>? = null,
         artistIds: List<String>? = null,
-    ): EmptyPayload = api.star(ids, albumIds, artistIds)
+    ): EmptyPayload = writeAndInvalidate { api.star(ids, albumIds, artistIds) }
 
     /** Убрать звёздочку. */
     suspend fun unstar(
         ids: List<String>? = null,
         albumIds: List<String>? = null,
         artistIds: List<String>? = null,
-    ): EmptyPayload = api.unstar(ids, albumIds, artistIds)
+    ): EmptyPayload = writeAndInvalidate { api.unstar(ids, albumIds, artistIds) }
 
     /** Оценить. */
     suspend fun setRating(
         id: String,
         rating: Int,
-    ): EmptyPayload = api.setRating(id, rating)
+    ): EmptyPayload = writeAndInvalidate { api.setRating(id, rating) }
 
     /** Scrobble. */
     suspend fun scrobble(
@@ -618,6 +623,16 @@ class SubsonicClient(
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
+
+    /**
+     * После успешной мутации кэш каталога обязательно сбрасываем: иначе
+     * `getStarred2`/`getAlbum` продолжат отдавать состояние до изменения.
+     */
+    private suspend fun <T> writeAndInvalidate(block: suspend () -> T): T {
+        val result = block()
+        responseCache?.invalidate()
+        return result
+    }
 
     companion object {
         private val defaultJson =

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -72,6 +69,7 @@ private const val SEARCH_DEBOUNCE_MILLIS = 500L
 /** Размер обложки (`getCoverArt?size=`) для результатов поиска. */
 private const val COVER_ART_SIZE = 300
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
@@ -103,7 +101,16 @@ fun SearchScreen(
 
     Scaffold(
         topBar = {
-            SearchTopBar(
+            TopAppBar(title = { Text(stringResource(R.string.placeholder_search_title)) })
+        },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            // Как на экране жанров: поле с подписью живёт в контенте, а не в шапке
+            SearchTextField(
                 query = state.query,
                 onQueryChange = viewModel::onQueryChange,
                 onClear = {
@@ -120,14 +127,8 @@ fun SearchScreen(
                     }
                 },
                 focusRequester = searchFocusRequester,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-        },
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-        ) {
             Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 FilterChip(
                     selected = state.source == SearchSource.SERVER,
@@ -235,32 +236,6 @@ private fun SearchTrackActions(
 }
 
 @Composable
-private fun SearchTopBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSearch: () -> Unit,
-    focusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        SearchTextField(
-            query = query,
-            onQueryChange = onQueryChange,
-            onClear = onClear,
-            onSearch = onSearch,
-            focusRequester = focusRequester,
-        )
-    }
-}
-
-@Composable
 private fun SearchTextField(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -270,13 +245,10 @@ private fun SearchTextField(
     modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .wrapContentWidth(Alignment.CenterHorizontally)
-            .focusRequester(focusRequester),
+        modifier = modifier.focusRequester(focusRequester),
         value = query,
         onValueChange = onQueryChange,
+        label = { Text(stringResource(R.string.search_field_label)) },
         placeholder = {
             Text(
                 text = stringResource(R.string.search_placeholder),
@@ -286,15 +258,6 @@ private fun SearchTextField(
         },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
-        shape = RoundedCornerShape(24.dp),
-        leadingIcon = {
-            Icon(
-                Icons.Default.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) {
@@ -312,15 +275,6 @@ private fun SearchTextField(
         ),
         keyboardActions = KeyboardActions(
             onSearch = { onSearch() },
-        ),
-        colors = androidx.compose.material3.TextFieldDefaults.colors(
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-            unfocusedIndicatorColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-            disabledIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     )
 }

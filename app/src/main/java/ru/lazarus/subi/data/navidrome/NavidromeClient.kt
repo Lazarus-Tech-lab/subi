@@ -18,6 +18,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import ru.lazarus.subi.data.session.SessionStore
 import ru.lazarus.subi.domain.model.NavidromeUser
+import ru.lazarus.subi.subsonic.SubsonicResponseCache
 import java.io.File
 import java.net.URLEncoder
 import javax.inject.Inject
@@ -39,6 +40,7 @@ constructor(
     private val okHttpClient: OkHttpClient,
     private val sessionStore: SessionStore,
     private val json: Json,
+    private val responseCache: SubsonicResponseCache,
 ) {
     @Volatile private var token: String? = null
 
@@ -135,11 +137,13 @@ constructor(
                 .addFormDataPart("image", image.name, image.asRequestBody("image/jpeg".toMediaType()))
                 .build()
         request("POST", "${baseUrl()}/api/playlist/${encode(playlistId)}/image", body, auth = true)
+        responseCache.invalidate()
     }
 
     /** Удалить свою обложку плейлиста. */
     suspend fun removePlaylistImage(playlistId: String) {
         request("DELETE", "${baseUrl()}/api/playlist/${encode(playlistId)}/image", auth = true)
+        responseCache.invalidate()
     }
 
     /**
@@ -159,6 +163,7 @@ constructor(
             body,
             auth = true,
         )
+        responseCache.invalidate()
     }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")

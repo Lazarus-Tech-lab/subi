@@ -199,6 +199,50 @@ class SubsonicClientTest {
         assertEquals("5432", request.requestUrl!!.queryParameter("id"))
     }
 
+    private class RecordingCache : SubsonicResponseCache {
+        val entries = mutableMapOf<String, String>()
+
+        override fun get(key: String): String? = entries[key]
+
+        override fun getFresh(key: String): String? = entries[key]
+
+        override fun put(
+            key: String,
+            value: String,
+        ) {
+            entries[key] = value
+        }
+
+        override suspend fun invalidate() {
+            entries.clear()
+        }
+    }
+
+    @Test
+    fun `unstar invalidates cached catalogue responses`() = runBlocking {
+        val cache = RecordingCache()
+        val cachingClient =
+            SubsonicClient(
+                baseUrl = server.url("/").toString(),
+                user = "joe",
+                password = "sesame",
+                clientName = "subi",
+                apiVersion = "1.16.1",
+                json = json,
+                httpClient = OkHttpClient.Builder().build(),
+                responseCache = cache,
+            )
+
+        enqueueJson("""{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Album"}}}""")
+        cachingClient.getAlbum("al-1")
+        assertEquals(1, cache.entries.size)
+
+        enqueueJson("""{"subsonic-response":{"status":"ok","version":"1.16.1"}}""")
+        cachingClient.unstar(albumIds = listOf("al-1"))
+
+        assertTrue("кэш должен сброситься после unstar", cache.entries.isEmpty())
+    }
+
     @Test
     fun `getSimilarSongs2 passes id and count and unwraps songs`() = runBlocking {
         val body = """{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":[{"id":"s1","title":"Song 1","isDir":false,"duration":200,"suffix":"mp3"},{"id":"s2","title":"Song 2","isDir":false,"duration":180,"suffix":"mp3"}]}}}"""

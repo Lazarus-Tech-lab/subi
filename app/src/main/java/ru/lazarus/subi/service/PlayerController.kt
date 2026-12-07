@@ -238,7 +238,12 @@ constructor(
     }
 
     /** Перемотка в позицию (мс) — ползунок полноэкранного плеера. */
-    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs.coerceAtLeast(0)) }
+    fun seekTo(positionMs: Long) = withController { player ->
+        val duration = player.duration
+        val target = positionMs.coerceAtLeast(0)
+        // Не выходим за конец трека: точность CBR-перемотки приблизительная
+        player.seekTo(if (duration > 0) target.coerceAtMost(duration) else target)
+    }
 
     /** Перейти к треку очереди по индексу (тап в экране очереди). */
     fun jumpTo(index: Int) = withController { it.seekTo(index, 0) }

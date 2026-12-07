@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.FavoriteCacheService
 import javax.inject.Inject
 
@@ -49,6 +50,7 @@ data class AlbumActionTarget(
 class AlbumActionsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val annotation: MediaAnnotationRepository,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
 
     private val _busy = MutableStateFlow(false)
@@ -63,6 +65,7 @@ class AlbumActionsViewModel @Inject constructor(
                 } else {
                     annotation.star(albumIds = listOf(albumId))
                 }
+                musicCache.setAlbumStarred(albumId, !starred)
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
             _busy.value = false
         }

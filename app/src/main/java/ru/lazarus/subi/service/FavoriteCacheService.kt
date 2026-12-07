@@ -211,8 +211,10 @@ class FavoriteCacheService : Service() {
         if (cancelled) return WorkResult(lastSummary)
 
         // В реестр попадает только коллекция, которую реально можно открыть
-        // без сети: метаданные сохранены и хотя бы часть треков скачана
-        if (metadataSaved && failedTracks.size < pending.size) {
+        // без сети: метаданные сохранены и не все треки провалились.
+        // coerceAtLeast(1) покрывает случай, когда все треки уже скачаны раньше:
+        // коллекцию всё равно нужно (пере)зарегистрировать в «Скачанном».
+        if (metadataSaved && failedTracks.size < pending.size.coerceAtLeast(1)) {
             musicCache.markCollection(collection)
         }
         retryQueue = failedTracks.takeIf { it.isNotEmpty() }?.let { RetryQueue(it, collection) }

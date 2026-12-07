@@ -63,6 +63,12 @@ interface MusicCacheRepository {
     /** Плейлист для офлайн-открытия: полные данные или восстановление из треков. */
     suspend fun offlinePlaylist(id: String): PlaylistWithSongs?
 
+    /** Обновить признак лайка в сохранённых данных альбома. */
+    suspend fun setAlbumStarred(
+        id: String,
+        starred: Boolean,
+    )
+
     /** Удалить кэш плейлиста (при удалении плейлиста на сервере). */
     suspend fun deletePlaylistCache(id: String)
 

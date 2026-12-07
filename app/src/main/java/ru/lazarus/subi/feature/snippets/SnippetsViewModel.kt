@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.util.AudioExtractors
 import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
@@ -102,15 +104,21 @@ constructor(
         playerController.pause()
 
         player =
-            ExoPlayer.Builder(context).build().also { exo ->
-                exo.addListener(
-                    object : Player.Listener {
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            _state.update { it.copy(isPlaying = isPlaying) }
-                        }
-                    },
-                )
-            }
+            ExoPlayer
+                .Builder(context)
+                // Экстракторы с перемоткой ADTS/VBR-MP3: сниппет начинается
+                // не с нуля, а с track.startMs (см. AudioExtractors)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(context, AudioExtractors.factory()))
+                .build()
+                .also { exo ->
+                    exo.addListener(
+                        object : Player.Listener {
+                            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                                _state.update { it.copy(isPlaying = isPlaying) }
+                            }
+                        },
+                    )
+                }
         load()
         startTicker()
     }

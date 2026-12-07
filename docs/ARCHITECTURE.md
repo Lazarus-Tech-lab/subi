@@ -15,7 +15,7 @@
 ├────────────────────────────────────────────────────────────┤
 │  data                                                       │
 │   ├─ subsonic   (Retrofit-интерфейс, DTO, авторизация)     │
-│   ├─ db         (Room: каталог, плейлисты, история)        │
+│   ├─ db         (Room: треки, альбомы, плейлисты, API-кэш) │
 │   └─ repo       (реализации репозиториев, кэш, офлайн-first)│
 ├────────────────────────────────────────────────────────────┤
 │  core     (theme, ui-компоненты, утилиты, ext)              │
@@ -89,10 +89,11 @@ ru.lazarus.subi
 Правило: `feature/*` не обращается к `data/*` напрямую — только через
 `domain`-интерфейсы (реализации внедряются Hilt'ом).
 
-Сейчас в `data/db` реализован реестр скачанных треков
-(`CachedTrackEntity` + `CachedTrackDao`, БД `subi.db`); кэш каталога —
-следующий шаг. `data/di/PlaybackCacheModule` поставляет `SimpleCache` и
-`CacheDataSource.Factory` для ExoPlayer.
+В `data/db` (БД `subi.db`, схема 7) хранятся реестр скачанных треков,
+полные данные альбомов и плейлистов, реестр загруженных коллекций и кэш
+JSON-ответов API. Все данные привязаны к области (сервер, пользователь).
+`data/di/PlaybackCacheModule` поставляет `SimpleCache` и
+`CacheDataSource.Factory` для ExoPlayer. Подробности — в `CACHE.md`.
 
 ## 3. Ключевые библиотеки
 
@@ -120,11 +121,14 @@ Min SDK 24. Релиз: R8 full mode + `rules.keep` (существующий ф
 
 ### 4.1. Каталог (offline-first)
 ```
-Экран → ViewModel → CatalogRepository
-   ├─ кэш Room → emit сразу (stale-показ)
+Экран → ViewModel → CatalogRepository → SubsonicClient
+   ├─ ApiCacheInterceptor → свежий JSON из Room (< 15 мин) без сети
    └─ Subsonic API → refresh → Room → emit свежего
 ```
-- Ключи кэша: `(serverId, endpoint, params)`.
+- Альбомы и плейлисты имеют отдельный явный офлайн-кэш (полный JSON +
+  восстановление из скачанных треков): `CACHE.md` §4.
+- Ключи кэша: `(cacheScope, endpoint, params)`; `cacheScope` — хеш пары
+  `(serverUrl, username)`, одноразовые `t/s/v/c` из ключа исключаются.
 - Pull-to-refresh → принудительный network-first.
 
 ### 4.2. Плеер

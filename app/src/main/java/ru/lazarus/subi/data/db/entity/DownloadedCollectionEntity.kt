@@ -12,4 +12,6 @@ data class DownloadedCollectionEntity(
     val coverArt: String?,
     val trackCount: Int,
     val downloadedAt: Long = System.currentTimeMillis(),
+    /** Область кэша: хеш пары (сервер, логин). */
+    val serverKey: String = "",
 )

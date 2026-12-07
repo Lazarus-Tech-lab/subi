@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ru.lazarus.subi.data.db.dao.ApiCacheDao
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
 import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
@@ -24,6 +25,9 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
 import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.SettingsStore
+import ru.lazarus.subi.data.session.LEGACY_SCOPE
+import ru.lazarus.subi.data.session.SessionStore
+import ru.lazarus.subi.data.session.cacheScope
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.PlaybackTrack
@@ -38,12 +42,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Реализация офлайн-кэша музыки (docs/PLAN.md, фаза 6).
+ * Реализация офлайн-кэша музыки (docs/CACHE.md).
  *
  * Хранилище выбирается в настройках: папка приложения (`filesDir`) или
  * пользовательская папка через SAF (content:// URI с сохранённым доступом).
  * Файл пишется во временный `.part` и переименовывается только после
  * успешной загрузки — при обрыве сети реестр не содержит битых записей.
+ *
+ * Все записи и файлы привязаны к области `cacheScope` — паре (сервер, логин).
  */
 @Singleton
 class MusicCacheRepositoryImpl
@@ -54,19 +60,37 @@ constructor(
     private val albumDao: CachedAlbumDao,
     private val playlistDao: CachedPlaylistDao,
     private val collectionsDao: DownloadedCollectionDao,
+    private val apiCacheDao: ApiCacheDao,
     private val clientFactory: SubsonicClientFactory,
     private val settingsStore: SettingsStore,
+    private val sessionStore: SessionStore,
     private val coverCache: CoverCache,
     private val json: Json,
 ) : MusicCacheRepository {
-    private val downloadDir by lazy {
-        File(context.filesDir, OFFLINE_DIR).apply { mkdirs() }
+    private fun currentScope(): String = cacheScope(sessionStore.get())
+
+    /** Перенести записи старой схемы (без привязки к серверу) один раз. */
+    private var adoptedScope: String? = null
+
+    private suspend fun scope(): String {
+        val scope = currentScope()
+        if (scope != LEGACY_SCOPE && adoptedScope != scope) {
+            dao.adoptLegacy(scope)
+            albumDao.adoptLegacy(scope)
+            playlistDao.adoptLegacy(scope)
+            collectionsDao.adoptLegacy(scope)
+            adoptedScope = scope
+        }
+        return scope
     }
 
-    override fun cachedTracks(): Flow<List<PlaybackTrack>> = dao.observeAll().map { items -> items.map { it.toPlaybackTrack() } }
+    override fun cachedTracks(): Flow<List<PlaybackTrack>> {
+        val scope = currentScope()
+        return dao.observeAll(scope).map { items -> items.map { it.toPlaybackTrack() } }
+    }
 
     override suspend fun isCached(id: String): Boolean = withContext(Dispatchers.IO) {
-        dao.count(id) > 0
+        dao.count(id, scope()) > 0
     }
 
     override suspend fun ensureCached(track: PlaybackTrack) {
@@ -74,7 +98,7 @@ constructor(
     }
 
     override suspend fun localUri(id: String): String? = withContext(Dispatchers.IO) {
-        val entity = dao.get(id) ?: return@withContext null
+        val entity = dao.get(id, scope()) ?: return@withContext null
         val stored = entity.filePath
         if (stored.startsWith("content://")) return@withContext stored
         val file = File(stored)
@@ -98,12 +122,14 @@ constructor(
             clientFactory.get()
                 ?: error("Нет активной сессии сервера — скачивание невозможно")
 
+        val scope = scope()
+
         // Обложку тоже сохраняем на диск: в офлайне её негде будет загрузить.
         // Неудачная загрузка обложки не должна ронять скачивание трека.
         runCatching { coverCache.ensure(track.coverArt, COVER_ART_SIZE) }
 
         val settings = settingsStore.settings.first()
-        val name = "${safeName(track.id)}${extensionFor(track)}"
+        val name = "${scope}_${safeName(track.id)}${extensionFor(track)}"
         val target: String
         val openOutput: () -> OutputStream
         val partialName: String
@@ -121,14 +147,14 @@ constructor(
 
         when {
             !useCustom -> {
-                val file = File(downloadDir, name)
+                val file = File(downloadDir(), name)
                 target = file.absolutePath
                 partialName = "$name.part"
-                openOutput = { File(downloadDir, partialName).outputStream() }
+                openOutput = { File(downloadDir(), partialName).outputStream() }
             }
 
             else -> {
-                val treeUri = customUri!!
+                val treeUri = customUri
                 val resolver = context.contentResolver
                 // createDocument ждёт document URI, а не tree URI
                 val dirUri =
@@ -141,7 +167,7 @@ constructor(
                         resolver,
                         dirUri,
                         "application/octet-stream",
-                        "$name.part",
+                        partialNameOf(name),
                     ) ?: error("Не удалось создать файл в выбранной папке")
                 target = partial.toString()
                 partialName = ""
@@ -159,13 +185,13 @@ constructor(
         } catch (t: Throwable) {
             // При ошибке подчищаем временный файл папки приложения;
             // при успехе он остаётся — переименовываем его ниже.
-            if (partialName.isNotEmpty()) File(downloadDir, partialName).delete()
+            if (partialName.isNotEmpty()) File(downloadDir(), partialName).delete()
             throw t
         }
 
         // Для SAF переименовать无法通过 path: создаём итоговый документ и копируем
         if (useCustom) {
-            val treeUri = customUri!!
+            val treeUri = customUri
             val resolver = context.contentResolver
             val dirUri =
                 DocumentsContract.buildDocumentUriUsingTree(
@@ -179,50 +205,41 @@ constructor(
                 resolver.openOutputStream(finalDoc)?.use { output -> input.copyTo(output) }
             }
             DocumentsContract.deleteDocument(resolver, Uri.parse(target))
-            commit(track, finalDoc.toString(), sizeOf(resolver, finalDoc))
+            commit(track, finalDoc.toString(), sizeOf(resolver, finalDoc), scope)
             return
         }
 
         // Папка приложения: переименовываем .part → итоговый файл
-        val partial = File(downloadDir, partialName)
+        val partial = File(downloadDir(), partialName)
         val finalFile = File(target)
-        when {
-            finalFile.exists() -> {
-                partial.delete()
-            }
-
-            partial.renameTo(finalFile) -> {
-                Unit
-            }
-
-            else -> {
-                partial.delete()
-                error("Не удалось сохранить файл в кэш")
-            }
+        if (finalFile.exists()) {
+            partial.delete()
+        } else if (!partial.renameTo(finalFile)) {
+            partial.delete()
+            error("Не удалось сохранить файл в кэш")
         }
-        commit(track, finalFile.absolutePath, finalFile.length())
+        commit(track, finalFile.absolutePath, finalFile.length(), scope)
     }
 
     override suspend fun remove(id: String) = withContext(Dispatchers.IO) {
-        val entity = dao.get(id) ?: return@withContext
-        if (entity.filePath.startsWith("content://")) {
-            runCatching {
-                DocumentsContract.deleteDocument(
-                    context.contentResolver,
-                    Uri.parse(entity.filePath),
-                )
-            }
-        } else {
-            File(entity.filePath).delete()
-        }
-        dao.delete(id)
+        val scope = scope()
+        val entity = dao.get(id, scope) ?: return@withContext
+        deletePath(entity.filePath)
+        dao.delete(id, scope)
     }
 
-    override fun downloadedAlbums(): Flow<List<DownloadedCollection>> = collectionsDao.observeByType("album").map { items -> items.map { it.toDomain() } }
+    override fun downloadedAlbums(): Flow<List<DownloadedCollection>> {
+        val scope = currentScope()
+        return collectionsDao.observeByType("album", scope).map { items -> items.map { it.toDomain() } }
+    }
 
-    override fun downloadedPlaylists(): Flow<List<DownloadedCollection>> = collectionsDao.observeByType("playlist").map { items -> items.map { it.toDomain() } }
+    override fun downloadedPlaylists(): Flow<List<DownloadedCollection>> {
+        val scope = currentScope()
+        return collectionsDao.observeByType("playlist", scope).map { items -> items.map { it.toDomain() } }
+    }
 
     override suspend fun markCollection(collection: DownloadedCollection) {
+        val scope = scope()
         collectionsDao.insert(
             DownloadedCollectionEntity(
                 id = collection.id,
@@ -230,15 +247,22 @@ constructor(
                 name = collection.name,
                 coverArt = collection.coverArt,
                 trackCount = collection.trackCount,
+                serverKey = scope,
             ),
         )
     }
 
-    override suspend fun removeCollection(id: String) = collectionsDao.delete(id)
+    override suspend fun removeCollection(id: String) = collectionsDao.delete(id, scope())
 
     override suspend fun saveAlbum(album: AlbumWithSongs): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            albumDao.insert(CachedAlbumEntity(id = album.id, json = json.encodeToString(album)))
+            albumDao.insert(
+                CachedAlbumEntity(
+                    id = album.id,
+                    json = json.encodeToString(album),
+                    serverKey = scope(),
+                ),
+            )
             true
         }.getOrElse { error ->
             android.util.Log.w("SubiCache", "Не удалось кэшировать альбом ${album.id}: ${error.message}")
@@ -247,26 +271,36 @@ constructor(
     }
 
     override suspend fun cachedAlbum(id: String): AlbumWithSongs? = withContext(Dispatchers.IO) {
-        albumDao.get(id)?.let { entity ->
-            runCatching { json.decodeFromString<AlbumWithSongs>(entity.json) }
-                .getOrNull()
-        }
+        val scope = scope()
+        albumDao.get(id, scope)
+            ?.takeIf { isFresh(it.cachedAt) }
+            ?.let(::decodeAlbum)
     }
 
     override suspend fun offlineAlbum(id: String): AlbumWithSongs? = withContext(Dispatchers.IO) {
+        val scope = scope()
         cachedAlbum(id) ?: run {
             // Альбом мог быть скачан до появления таблицы полных данных
             // (или сохранение шапки не прошло) — восстанавливаем его из
-            // реестра загруженных альбомов и самих аудиофайлов
-            val collection = collectionsDao.get(id)?.takeIf { it.type == "album" }
-                ?: return@withContext null
-            buildOfflineAlbum(collection, dao.all())
+            // реестра загруженных альбомов и самих аудиофайлов.
+            // Просроченный JSON — последний шанс: лучше stale-данные, чем пусто.
+            val fromTracks =
+                collectionsDao.get(id, scope)
+                    ?.takeIf { it.type == "album" }
+                    ?.let { buildOfflineAlbum(it, dao.all(scope)) }
+            fromTracks ?: albumDao.get(id, scope)?.let(::decodeAlbum)
         }
     }
 
     override suspend fun savePlaylist(playlist: PlaylistWithSongs): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            playlistDao.insert(CachedPlaylistEntity(id = playlist.id, json = json.encodeToString(playlist)))
+            playlistDao.insert(
+                CachedPlaylistEntity(
+                    id = playlist.id,
+                    json = json.encodeToString(playlist),
+                    serverKey = scope(),
+                ),
+            )
             true
         }.getOrElse { error ->
             android.util.Log.w("SubiCache", "Не удалось кэшировать плейлист ${playlist.id}: ${error.message}")
@@ -275,22 +309,41 @@ constructor(
     }
 
     override suspend fun cachedPlaylist(id: String): PlaylistWithSongs? = withContext(Dispatchers.IO) {
-        playlistDao.get(id)?.let { entity ->
-            runCatching { json.decodeFromString<PlaylistWithSongs>(entity.json) }
-                .getOrNull()
-        }
+        val scope = scope()
+        playlistDao.get(id, scope)
+            ?.takeIf { isFresh(it.cachedAt) }
+            ?.let(::decodePlaylist)
     }
 
     override suspend fun offlinePlaylist(id: String): PlaylistWithSongs? = withContext(Dispatchers.IO) {
+        val scope = scope()
         cachedPlaylist(id) ?: run {
-            val collection = collectionsDao.get(id)?.takeIf { it.type == "playlist" }
-                ?: return@withContext null
-            buildOfflinePlaylist(collection, dao.all())
+            val fromTracks =
+                collectionsDao.get(id, scope)
+                    ?.takeIf { it.type == "playlist" }
+                    ?.let { buildOfflinePlaylist(it, dao.all(scope)) }
+            fromTracks ?: playlistDao.get(id, scope)?.let(::decodePlaylist)
         }
     }
 
+    override suspend fun setAlbumStarred(
+        id: String,
+        starred: Boolean,
+    ) = withContext(Dispatchers.IO) {
+        val scope = scope()
+        val entity = albumDao.get(id, scope) ?: return@withContext
+        val album = decodeAlbum(entity) ?: return@withContext
+        albumDao.insert(
+            entity.copy(
+                json = json.encodeToString(album.copy(starred = if (starred) album.starred ?: LOCAL_STARRED else null)),
+                cachedAt = System.currentTimeMillis(),
+                serverKey = scope,
+            ),
+        )
+    }
+
     override suspend fun deletePlaylistCache(id: String) = withContext(Dispatchers.IO) {
-        playlistDao.delete(id)
+        playlistDao.delete(id, scope())
         Unit
     }
 
@@ -298,7 +351,8 @@ constructor(
         id: String,
         starred: Boolean,
     ) = withContext(Dispatchers.IO) {
-        dao.get(id)?.let { track ->
+        val scope = scope()
+        dao.get(id, scope)?.let { track ->
             dao.update(
                 track.copy(
                     starred = starred,
@@ -316,7 +370,7 @@ constructor(
         // отображения избранного (с последнего лайкнутого)
         starredOrder = ids
         val indexById = ids.withIndex().associate { (index, id) -> id to index }
-        dao.all().forEach { track ->
+        dao.all(scope()).forEach { track ->
             val index = indexById[track.id]
             if (track.starred != (index != null) || track.starredIndex != index) {
                 dao.update(track.copy(starred = index != null, starredIndex = index))
@@ -324,17 +378,24 @@ constructor(
         }
     }
 
+    /** Очистить только текущую область кэша (другие серверы не трогаем). */
     override suspend fun clearAll() = withContext(Dispatchers.IO) {
+        val scope = scope()
+        val paths = dao.paths(scope)
         runCatching {
-            if (downloadDir.exists()) downloadDir.deleteRecursively()
-            downloadDir.mkdirs()
+            val dir = File(context.filesDir, OFFLINE_DIR)
+            dir.listFiles()
+                ?.filter { it.name.startsWith("${scope}_") || it.name.endsWith(".part") }
+                ?.forEach { it.delete() }
         }.onFailure { error ->
             android.util.Log.w("SubiCache", "Очистка аудиофайлов: ${error.message}")
         }
-        dao.clear()
-        albumDao.clear()
-        playlistDao.clear()
-        collectionsDao.clear()
+        paths.forEach(::deletePath)
+        dao.clear(scope)
+        albumDao.clear(scope)
+        playlistDao.clear(scope)
+        collectionsDao.clear(scope)
+        apiCacheDao.clear()
     }
 
     private fun DownloadedCollectionEntity.toDomain() = DownloadedCollection(
@@ -345,14 +406,25 @@ constructor(
         isAlbum = type == "album",
     )
 
+    private fun decodeAlbum(entity: CachedAlbumEntity): AlbumWithSongs? = runCatching {
+        json.decodeFromString<AlbumWithSongs>(entity.json)
+    }.getOrNull()
+
+    private fun decodePlaylist(entity: CachedPlaylistEntity): PlaylistWithSongs? = runCatching {
+        json.decodeFromString<PlaylistWithSongs>(entity.json)
+    }.getOrNull()
+
+    private fun isFresh(cachedAt: Long): Boolean = System.currentTimeMillis() - cachedAt <= METADATA_TTL_MS
+
     private suspend fun commit(
         track: PlaybackTrack,
         path: String,
         size: Long,
+        scope: String,
     ) {
         // INSERT … REPLACE перезаписывает строку: лайк и позицию в избранном
         // сохраняем из прежней записи либо берём из последнего серверного списка
-        val existing = dao.get(track.id)
+        val existing = dao.get(track.id, scope)
         val orderIndex = starredOrder.indexOf(track.id).takeIf { it >= 0 }
         dao.insert(
             CachedTrackEntity(
@@ -366,9 +438,24 @@ constructor(
                 sizeBytes = size,
                 starred = track.starred || existing?.starred == true || orderIndex != null,
                 starredIndex = existing?.starredIndex ?: orderIndex,
+                serverKey = scope,
             ),
         )
+        // При смене сервера/папки старый файл мог остаться под прежним именем
+        if (existing != null && existing.filePath != path) deletePath(existing.filePath)
     }
+
+    private fun deletePath(path: String) {
+        if (path.startsWith("content://")) {
+            runCatching {
+                DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(path))
+            }
+        } else {
+            File(path).delete()
+        }
+    }
+
+    private fun downloadDir(): File = File(context.filesDir, OFFLINE_DIR).apply { mkdirs() }
 
     private fun sizeOf(
         resolver: ContentResolver,
@@ -377,6 +464,9 @@ constructor(
 
     /** Идентификатор трека может содержать символы, недопустимые в имени файла. */
     private fun safeName(id: String): String = id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+
+    /** SAF: временный документ не должен совпадать с итоговым именем. */
+    private fun partialNameOf(name: String): String = "$name.part"
 
     /** Расширение не важно для ExoPlayer — формат определяется по содержимому. */
     private fun extensionFor(
@@ -397,6 +487,12 @@ constructor(
     private companion object {
         const val OFFLINE_DIR = "offline_audio"
         const val COVER_ART_SIZE = 300
+
+        /** JSON альбома/плейлиста считается свежим 7 дней; offline — stale-as-last-resort. */
+        const val METADATA_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** В кэше важна только не-null метка лайка, точный timestamp хранит сервер. */
+        const val LOCAL_STARRED = "local"
 
         /** Позиция свежего лайка: меньше любых серверных (сервер уточнит при сверке). */
         const val NEW_STARRED_INDEX = -1

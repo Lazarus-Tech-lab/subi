@@ -13,6 +13,7 @@ UX — по образцу [Wavio](https://github.com/Joel-Mercier/wavio), UI �
 | [docs/UI.md](docs/UI.md) | Material 3: тема, компоненты, размеры |
 | [docs/subsonic-api.md](docs/subsonic-api.md) | Интеграция с Subsonic/OpenSubsonic API |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Техническая архитектура |
+| [docs/CACHE.md](docs/CACHE.md) | Caching: albums, playlists, tracks (EN) |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | История изменений |
 
 ## Стек
@@ -24,7 +25,8 @@ Hilt · Retrofit + Kotlinx Serialization · Room · Coil
 
 Прослушанные треки кэшируются на диск (Media3 `SimpleCache`, LRU 512 МиБ).
 Кнопка «Ещё» в плеере позволяет скачать текущий трек целиком — такой трек
-играет без сети. Скачанные треки учитываются в Room.
+играет без сети. Альбомы и плейлисты открываются без сервера, избранное и
+каталог работают офлайн. Подробности — [docs/CACHE.md](docs/CACHE.md).
 
 ## Сборка
 

@@ -16,4 +16,6 @@ data class CachedAlbumEntity(
     /** Сериализованный `ru.lazarus.subi.subsonic.AlbumWithSongs`. */
     val json: String,
     val cachedAt: Long = System.currentTimeMillis(),
+    /** Область кэша: хеш пары (сервер, логин). */
+    val serverKey: String = "",
 )

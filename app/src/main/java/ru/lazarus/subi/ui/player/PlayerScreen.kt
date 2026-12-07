@@ -479,19 +479,30 @@ internal fun SeekBar(
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
 
+    // Длительность неизвестна (данные ещё не подготовлены или поток без
+    // размера): ползунок выключен, seek не вызывается — иначе перемотка
+    // увела бы позицию в начало трека.
+    val knownDuration = durationMs > 0
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val shownFraction = if (dragging) dragValue else positionMs.toFloat() / safeDuration
-    val shownPositionMs = if (dragging) (dragValue * safeDuration).toLong() else positionMs
+    val shownFraction =
+        when {
+            !knownDuration -> 0f
+            dragging -> dragValue
+            else -> positionMs.toFloat() / safeDuration
+        }
+    val shownPositionMs =
+        if (dragging && knownDuration) (dragValue * safeDuration).toLong() else positionMs
 
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
             value = shownFraction.coerceIn(0f, 1f),
+            enabled = knownDuration,
             onValueChange = {
                 dragging = true
                 dragValue = it
             },
             onValueChangeFinished = {
-                onSeek((dragValue * safeDuration).toLong())
+                if (knownDuration) onSeek((dragValue * safeDuration).toLong())
                 dragging = false
             },
         )
@@ -507,7 +518,7 @@ internal fun SeekBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = formatTime(durationMs),
+                text = if (knownDuration) formatTime(durationMs) else "--:--",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -591,7 +602,13 @@ fun MiniPlayer(
                 }
             }
             LinearProgressIndicator(
-                progress = { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) },
+                progress = {
+                    if (state.durationMs > 0) {
+                        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),

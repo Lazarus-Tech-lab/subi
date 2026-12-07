@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import ru.lazarus.subi.data.session.SessionStore
 import ru.lazarus.subi.data.session.StoredSession
 import ru.lazarus.subi.subsonic.SubsonicClient
+import ru.lazarus.subi.subsonic.SubsonicResponseCache
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,6 +29,7 @@ constructor(
     private val sessionStore: SessionStore,
     /** Из NetworkModule: в debug-сборке логирует запросы (диагностика сети). */
     private val okHttpClient: OkHttpClient,
+    private val responseCache: SubsonicResponseCache,
 ) {
     private data class Key(
         val serverUrl: String,
@@ -58,6 +60,7 @@ constructor(
                 password = session.password,
                 clientName = CLIENT_NAME,
                 httpClient = okHttpClient,
+                responseCache = responseCache,
             )
         cachedKey = key
         cachedClient!!
