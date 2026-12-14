@@ -61,13 +61,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ru.lazarus.subi.R
-import ru.lazarus.subi.core.permission.RequestAppPermissions
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
 import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
 import ru.lazarus.subi.feature.artist.ArtistScreen
+import ru.lazarus.subi.feature.favorites.FavoritesAllKind
+import ru.lazarus.subi.feature.favorites.FavoritesAllScreen
+import ru.lazarus.subi.feature.favorites.FavoritesViewModel
 import ru.lazarus.subi.feature.genre.GenreArtistsScreen
 import ru.lazarus.subi.feature.genre.GenresScreen
 import ru.lazarus.subi.feature.home.HomeScreen
@@ -134,8 +136,6 @@ private fun PlayerState.toUiState(emptyTitle: String): PlayerUiState = PlayerUiS
 @Suppress("CyclomaticComplexMethod")
 @Composable
 fun SubiRoot() {
-    RequestAppPermissions()
-
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -148,6 +148,9 @@ fun SubiRoot() {
     val lyricsState by playerViewModel.lyrics.collectAsStateWithLifecycle()
     val similarState by playerViewModel.similar.collectAsStateWithLifecycle()
     val homeViewModel: HomeViewModel = hiltViewModel()
+    // Общий для таба «Библиотека» и экрана полного списка избранного:
+    // данные грузятся один раз, «Все» открывает тот же список
+    val favoritesViewModel: FavoritesViewModel = hiltViewModel()
     val serverStatusViewModel: ServerStatusViewModel = hiltViewModel()
     val serverStatus by serverStatusViewModel.state.collectAsStateWithLifecycle()
 
@@ -221,6 +224,7 @@ fun SubiRoot() {
                 SubiNavGraph(
                     navController = navController,
                     homeViewModel = homeViewModel,
+                    favoritesViewModel = favoritesViewModel,
                     onSnippetsOpen = {
                         // Лента сниппетов использует отдельный ExoPlayer:
                         // основную музыку ставим на паузу сразу, до создания VM
@@ -438,6 +442,7 @@ private fun AppNavigationRail(
 private fun SubiNavGraph(
     navController: NavHostController,
     homeViewModel: HomeViewModel,
+    favoritesViewModel: FavoritesViewModel,
     onSnippetsOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -483,6 +488,25 @@ private fun SubiNavGraph(
                 onAlbumClick = { navController.navigate(Routes.album(it)) },
                 onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
                 onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
+                onAlbumsAllClick = { navController.navigate(Routes.favoritesAll("albums")) },
+                onPlaylistsAllClick = { navController.navigate(Routes.favoritesAll("playlists")) },
+                viewModel = favoritesViewModel,
+            )
+        }
+        composable(
+            Routes.FAVORITES_ALL,
+            arguments = listOf(navArgument("kind") { nullable = true }),
+        ) { entry ->
+            FavoritesAllScreen(
+                kind = if (entry.arguments?.getString("kind") == "playlists") {
+                    FavoritesAllKind.PLAYLISTS
+                } else {
+                    FavoritesAllKind.ALBUMS
+                },
+                onBack = { navController.popBackStack() },
+                onAlbumClick = { navController.navigate(Routes.album(it)) },
+                onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
+                viewModel = favoritesViewModel,
             )
         }
         // Обычный и «случайный» маршруты ведут на один экран —

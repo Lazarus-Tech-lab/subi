@@ -207,6 +207,18 @@ sealed interface Event { … }   // one-shot: snackbar, навигация
 
 - **Производительность**: списки — `LazyColumn/GridView` с `key`,
   обложки — Coil (память/диск), без аллокаций в `composition`.
+- **Baseline Profile**: модуль `:baseline-profile` (`com.android.test` +
+  `androidx.baselineprofile` 1.5.0) собирает hot-пути сценариев «холодный
+  старт» и «Избранное → прокрутка» в
+  `app/src/release/generated/baselineProfiles/baseline-prof.txt` (~19 тыс.
+  строк); при сборке release файл запекается в APK
+  (`assets/dexopt/baseline.prof`), и система компилирует эти методы в нативный
+  код уже при установке — без ожидания сбора статистики на устройстве.
+  Регенерация: `./gradlew :app:generateBaselineProfile` (устройство API 33+,
+  приложение залогинено; connected-тест удаляет пакет с устройства, поэтому
+  данные входа сотрутся). В нижней панели нет текстовых подписей
+  (`NavigationBarItem` только с `icon`) — вкладка ищется по `contentDescription`.
+  Release подписан debug-ключом, иначе его нельзя установить для генерации/замеров.
 - **Память**: Service держит только очередь и плеер; каталог — Room.
 - **Офлайн**: каталог из кэша, баннер «нет сети»; потоки кэшируются на диск,
   скачанные треки играют без сети (фаза 6, частично).
@@ -214,3 +226,37 @@ sealed interface Event { … }   // one-shot: snackbar, навигация
   паролей (OkHttp logging — только debug, санитизация).
 - **Релиз**: minify on, `keepRules/rules.keep` (существующий), без
   crash-репортинга в MVP (добавить Sentry/бэкенд — потом).
+
+## 9. Замеры плавности (jank)
+
+Замеряется `dumpsys gfxinfo` на физическом устройстве. Важно: **debug-сборку
+компилировать нельзя** (dex2oat для debuggable-приложений выдаёт `verify`),
+поэтому замеры — только на release; иначе получаются «фиолетовые» цифры,
+не связанные с кодом приложения.
+
+Рецепт холодной первой прокрутки Избранного:
+
+```bash
+adb shell am force-stop ru.lazarus.subi
+adb shell monkey -p ru.lazarus.subi -c android.intent.category.LAUNCHER 1
+sleep 5
+adb shell dumpsys gfxinfo ru.lazarus.subi reset
+adb shell input tap 675 2240        # таб «Библиотека» (Избранное)
+sleep 3
+for i in $(seq 1 18); do adb shell input swipe 540 1950 540 350 70; done
+adb shell dumpsys gfxinfo ru.lazarus.subi | grep -E 'Janky frames:|90th percentile:'
+```
+
+Результаты (12.12.2026, A059 / Android 17, release + Baseline Profile):
+
+| Сценарий | Janky | 90-й перцентиль |
+|---|---|---|
+| debug, холодная первая прокрутка | 65–72% | 100–125 мс |
+| debug, повторная прокрутка в той же сессии | 8–15% | — |
+| release + Baseline Profile, холодная 1-я | 7.5% | 23 мс |
+| release + Baseline Profile, холодная 2-я | 0.79% | 14 мс |
+| release + Baseline Profile, тёплая | 0.52% | 9 мс |
+| release + `cmd package compile -m speed` (эталон) | 0.4% | 14 мс |
+
+Вывод: фризы первой прокрутки — это отсутствие AOT в debug, а не логика
+приложения; с Baseline Profile release-сборка на уровне эталона.

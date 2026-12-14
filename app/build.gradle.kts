@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.detekt)
     alias(libs.plugins.spotless)
+    // Генерация Baseline Profile (модуль :baseline-profile)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -26,9 +28,18 @@ android {
 
     buildTypes {
         release {
+            // Подпись debug-ключом: нужна, чтобы release-вариант можно было
+            // установить на устройство (генерация Baseline Profile, замеры).
+            signingConfig = signingConfigs.getByName("debug")
+
+            // Р8-оптимизация классов. `packageScope` ограничивает пакеты, в
+            // которые R8 может переносить/объединять классы. `kotlin.**` и
+            // `kotlinx.**` сюда класть нельзя: R8 переносит внутренние классы
+            // stdlib, и сборка падает на старте с
+            // `IllegalAccessError: Class kotlin.text.k ... is inaccessible`.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("androidx.**")
             }
         }
     }
@@ -98,6 +109,11 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+
+    // Baseline Profile: рантайм-установка сгенерированного профиля + сам
+    // генератор из модуля :baseline-profile
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baseline-profile"))
 }
 
 // Статический анализ: дефолтные правила + config/detekt/detekt.yml

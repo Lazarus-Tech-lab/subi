@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.data.image.CoverArtResolver
-import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.image.PlaylistCoverStore
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.domain.model.CrossfadeSource
@@ -36,6 +36,7 @@ import ru.lazarus.subi.subsonic.Artist
 import ru.lazarus.subi.subsonic.Playlist
 import ru.lazarus.subi.subsonic.Song
 import ru.lazarus.subi.subsonic.SubsonicException
+import ru.lazarus.subi.subsonic.SubsonicResponseCache
 import javax.inject.Inject
 
 /** Тег логов экрана избранного. */
@@ -43,6 +44,9 @@ private const val TAG = "SubiFavorites"
 
 /** Сколько понравившихся треков показываем за раз ( docs/UX.md §5 ). */
 private const val FAVORITES_PAGE_SIZE = 30
+
+/** Не перечитываем избранное чаще раза в минуту, если серверные данные не менялись. */
+private const val REFRESH_TTL_MS = 60_000L
 
 /**
  * Состояние экрана «Избранное» (docs/UX.md §5).
@@ -125,7 +129,7 @@ constructor(
     private val playerController: PlayerController,
     private val settingsStore: SettingsStore,
     private val musicCache: MusicCacheRepository,
-    private val coverCache: CoverCache,
+    private val responseCache: SubsonicResponseCache,
     private val coverArtResolver: CoverArtResolver,
     private val playlistCovers: PlaylistCoverStore,
     private val cacheScheduler: FavoriteCacheScheduler,
@@ -136,12 +140,16 @@ constructor(
     /** Полный список с сервера и число уже показанных треков (пагинация). */
     private var allSongs: List<Song> = emptyList()
     private var visibleSongs: Int = FAVORITES_PAGE_SIZE
+    private var lastRefreshAt = 0L
+    private var versionAtRefresh = -1L
 
     init {
         viewModelScope.launch {
             musicCache
                 .cachedTracks()
                 .map { tracks -> tracks.map { it.id }.toSet() }
+                // Маппинг сотен треков не должен происходить на главном потоке
+                .flowOn(Dispatchers.IO)
                 .collectLatest { ids -> _state.update { it.copy(downloadedIds = ids) } }
         }
         viewModelScope.launch {
@@ -150,6 +158,7 @@ constructor(
                 // В офлайне показываем только треки, лайкнутые отдельно —
                 // треки из кэша альбома в избранном быть не должны
                 .map { tracks -> tracks.filter { it.starred }.map { it.toSong() } }
+                .flowOn(Dispatchers.IO)
                 .collectLatest { tracks -> _state.update { it.copy(cachedSongs = tracks) } }
         }
         viewModelScope.launch {
@@ -176,8 +185,19 @@ constructor(
         return playlist.id
     }
 
-    /** Перечитать избранное с сервера (pull-to-refresh / повтор). */
-    fun refresh() {
+    private fun isRecent(now: Long): Boolean = lastRefreshAt != 0L && now - lastRefreshAt < REFRESH_TTL_MS
+
+    /**
+     * Перечитать избранное. Возврат на экран не делает лишний запрос, если
+     * данные свежие; пулл-ту-рефреш (`force`) и мутации всегда перечитывают.
+     */
+    fun refresh(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val changed = responseCache.invalidationVersion != versionAtRefresh
+        if (!force && !changed && isRecent(now)) return
+        lastRefreshAt = now
+        versionAtRefresh = responseCache.invalidationVersion
+
         _state.update { it.copy(loading = true, error = null) }
 
         viewModelScope.launch {
@@ -225,28 +245,14 @@ constructor(
                         FavoriteCacheService.startPlaylist(context, playlist.id, silent = true)
                     }
                 }
-
-                // Дозагружаем обложки для треков, скачанных до появления
-                // локального кэша обложек (ensure сама пропустит существующие)
-                viewModelScope.launch(Dispatchers.IO) {
-                    runCatching {
-                        musicCache.cachedTracks().first().forEach { track ->
-                            coverCache.ensure(track.coverArt, 300)
-                        }
-                        (
-                            starred.album.map { it.coverArt } +
-                                starred.artist.map { it.coverArt } +
-                                starred.song.map { it.coverArt }
-                            ).distinct()
-                            .forEach { coverArtResolver.ensure(it) }
-                    }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SubsonicException) {
+                lastRefreshAt = 0L // ошибка — разрешаем сразу повторить
                 Log.e(TAG, "Ошибка сервера: code=${e.code}, message=${e.message}")
                 _state.update { it.copy(loading = false, error = e.message, hasMoreSongs = false) }
             } catch (e: Exception) {
+                lastRefreshAt = 0L
                 Log.e(TAG, context.getString(R.string.favorites_network_error_detailed, e.message ?: ""))
                 _state.update { it.copy(loading = false, error = e.message, hasMoreSongs = false) }
             }

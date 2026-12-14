@@ -16,12 +16,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.subsonic.Song
 import java.util.Locale
 import javax.inject.Inject
 
@@ -276,6 +278,24 @@ class FavoriteCacheService : Service() {
         )
     }
 
+    /**
+     * Шапки альбомов нужны офлайн только если оттуда скачан хотя бы один трек.
+     * Раньше здесь последовательно опрашивались все albumId из избранного —
+     * на большом списке это давало десятки лишних getAlbum подряд.
+     * Остальные альбомы сохранятся при открытии экрана или скачивании коллекции.
+     */
+    private suspend fun saveStarredAlbumMetadata(songs: List<Song>) {
+        val cachedIds = musicCache.cachedTracks().first().map { it.id }.toSet()
+        val client = clientFactory.get() ?: return
+        songs
+            .mapNotNull { it.albumId }
+            .distinct()
+            .filter { albumId -> songs.any { it.albumId == albumId && it.id in cachedIds } }
+            .forEach { albumId ->
+                runCatching { musicCache.saveAlbum(client.getAlbum(albumId)) }
+            }
+    }
+
     private suspend fun cacheFavorites(): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val all = client.getStarred2().song
@@ -283,11 +303,8 @@ class FavoriteCacheService : Service() {
         // получат позицию сразу при записи и в офлайне пойдут в том же
         // порядке, что и на сервере
         musicCache.updateStarredIds(all.map { it.id })
-        // Треки избранных альбомов могут быть уже скачаны — сохраняем и
-        // данные самих альбомов, чтобы их можно было открыть офлайн
-        all.mapNotNull { it.albumId }.distinct().forEach { albumId ->
-            runCatching { musicCache.saveAlbum(client.getAlbum(albumId)) }
-        }
+        // Сохраняем шапки только реально нужных офлайн альбомов
+        saveStarredAlbumMetadata(all)
         val pending = all.filterNot { musicCache.isCached(it.id) }
 
         if (pending.isEmpty()) {

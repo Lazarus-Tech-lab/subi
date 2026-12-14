@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.permission.RequestAppPermissions
 import ru.lazarus.subi.domain.repository.ApiErrorKind
 import ru.lazarus.subi.domain.repository.LoginError
 
@@ -56,6 +57,11 @@ import ru.lazarus.subi.domain.repository.LoginError
 fun LoginScreen(
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
+    // Разрешения запрашиваем здесь, а не после входа: ACCESS_LOCAL_NETWORK
+    // нужна уже для `ping` к локальному серверу на этом экране, а
+    // POST_NOTIFICATIONS/BLUETOOTH — до первого воспроизведения.
+    RequestAppPermissions()
+
     val state by viewModel.state.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     val fieldsFilled =

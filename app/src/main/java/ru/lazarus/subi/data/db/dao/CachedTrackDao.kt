@@ -40,6 +40,10 @@ interface CachedTrackDao {
     @Update
     suspend fun update(track: CachedTrackEntity)
 
+    /** Пакетное обновление: Room выполнит все UPDATE в одной транзакции. */
+    @Update
+    suspend fun updateAll(tracks: List<CachedTrackEntity>)
+
     @Query("SELECT * FROM cached_tracks WHERE serverKey = :scope")
     suspend fun all(scope: String): List<CachedTrackEntity>
 

@@ -19,6 +19,9 @@ interface SubsonicResponseCache {
         value: String,
     )
 
+    /** Счётчик инвалидаций: меняется после любой успешной мутации на сервере. */
+    val invalidationVersion: Long
+
     /** Сбросить кэш после мутации: иначе `getStarred2`/`getAlbum` покажут старое состояние. */
     suspend fun invalidate()
 

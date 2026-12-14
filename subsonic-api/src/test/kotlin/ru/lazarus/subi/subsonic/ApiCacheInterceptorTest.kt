@@ -15,6 +15,7 @@ class ApiCacheInterceptorTest {
         val freshKeys = mutableSetOf<String>()
         var hits = 0
         var network = 0
+        override var invalidationVersion: Long = 0
 
         override fun get(key: String): String? = entries[key]
 
@@ -31,6 +32,7 @@ class ApiCacheInterceptorTest {
         override suspend fun invalidate() {
             entries.clear()
             freshKeys.clear()
+            invalidationVersion++
         }
 
         override fun onCacheHit() {

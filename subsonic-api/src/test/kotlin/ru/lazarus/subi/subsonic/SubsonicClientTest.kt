@@ -201,6 +201,7 @@ class SubsonicClientTest {
 
     private class RecordingCache : SubsonicResponseCache {
         val entries = mutableMapOf<String, String>()
+        override var invalidationVersion: Long = 0
 
         override fun get(key: String): String? = entries[key]
 
@@ -215,6 +216,7 @@ class SubsonicClientTest {
 
         override suspend fun invalidate() {
             entries.clear()
+            invalidationVersion++
         }
     }
 

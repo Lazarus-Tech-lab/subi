@@ -152,6 +152,8 @@ by `clearAll()`.
   same for playlist reordering/cover edits. Without this, unstarring an album
   would keep it liked in `getStarred2`/`getAlbum` responses for the whole TTL.
   `setAlbumStarred()` also updates the saved album JSON immediately.
+  The cache exposes `invalidationVersion`; Favorites uses it to force a
+  refresh after a mutation while skipping redundant refreshes within 60 s.
 - `RoomSubsonicResponseCache` stores bodies in `api_cache`, keeps at most 400
   entries (trimmed every 16 writes), and exposes an `offline` StateFlow that
   is `true` when the last response came from the cache.

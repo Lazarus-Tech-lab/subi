@@ -10,6 +10,7 @@ import ru.lazarus.subi.data.db.entity.ApiCacheEntity
 import ru.lazarus.subi.data.session.SessionStore
 import ru.lazarus.subi.data.session.cacheScope
 import ru.lazarus.subi.subsonic.SubsonicResponseCache
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +34,9 @@ constructor(
     val offline: StateFlow<Boolean> = _offline.asStateFlow()
 
     private var writesSinceTrim = 0
+    private val version = AtomicLong(0)
+
+    override val invalidationVersion: Long get() = version.get()
 
     private fun scoped(key: String): String = "${cacheScope(sessionStore.get()).ifEmpty { "none" }}|$key"
 
@@ -53,6 +57,7 @@ constructor(
 
     override suspend fun invalidate() = withContext(Dispatchers.IO) {
         dao.clear()
+        version.incrementAndGet()
         _offline.value = false
     }
 

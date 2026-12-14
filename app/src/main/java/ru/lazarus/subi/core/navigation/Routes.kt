@@ -23,6 +23,9 @@ object Routes {
     const val GENRE_ALBUMS = "genre_albums/{genre}"
     const val YEAR_REVIEW = "year_review"
 
+    /** Полный список альбомов/плейлистов избранного с поиском (кнопка «Все»). */
+    const val FAVORITES_ALL = "favorites_all/{kind}"
+
     fun artist(artistId: String) = "artist/$artistId"
 
     fun randomArtist(artistId: String) = "artist-random/$artistId"
@@ -37,4 +40,7 @@ object Routes {
     fun section(type: String) = "section/$type"
 
     fun genreAlbums(genre: String) = "genre_albums/${Uri.encode(genre)}"
+
+    /** @param kind `"albums"` или `"playlists"`. */
+    fun favoritesAll(kind: String) = "favorites_all/$kind"
 }

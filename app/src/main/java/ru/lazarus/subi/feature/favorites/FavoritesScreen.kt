@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -54,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,9 +68,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.SectionHeader
 import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.feature.album.AlbumActionTarget
@@ -83,6 +88,9 @@ import ru.lazarus.subi.subsonic.Song
 
 /** Размер обложки (`getCoverArt?size=`) на экране избранного. */
 private const val COVER_ART_SIZE = 300
+
+/** Строки 48 dp: 160 px достаточно и заметно легче для новых страниц списка. */
+private const val ROW_COVER_SIZE = 160
 
 /**
  * Экран «Избранное» — то, что открывает таб «Библиотека»
@@ -99,6 +107,8 @@ fun FavoritesScreen(
     onAlbumClick: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
     onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
+    onAlbumsAllClick: () -> Unit = {},
+    onPlaylistsAllClick: () -> Unit = {},
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -139,7 +149,7 @@ fun FavoritesScreen(
                             },
                         )
                     }
-                    IconButton(onClick = viewModel::refresh) {
+                    IconButton(onClick = { viewModel.refresh(force = true) }) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = stringResource(R.string.home_refresh),
@@ -164,7 +174,7 @@ fun FavoritesScreen(
 
                 state.error != null && !state.hasCachedContent -> ErrorState(
                     message = state.error ?: "",
-                    onRetry = viewModel::refresh,
+                    onRetry = { viewModel.refresh(force = true) },
                 )
 
                 state.isEmpty ||
@@ -176,6 +186,8 @@ fun FavoritesScreen(
                     onArtistClick = onArtistClick,
                     onAlbumClick = onAlbumClick,
                     onPlaylistClick = onPlaylistClick,
+                    onAlbumsAllClick = onAlbumsAllClick,
+                    onPlaylistsAllClick = onPlaylistsAllClick,
                     onAlbumLongClick = { album ->
                         albumActions = AlbumActionTarget(
                             id = album.id,
@@ -264,6 +276,8 @@ private fun FavoritesContent(
     onArtistClick: (String) -> Unit,
     onAlbumClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    onAlbumsAllClick: () -> Unit,
+    onPlaylistsAllClick: () -> Unit,
     onAlbumLongClick: (Album) -> Unit,
     onPlaylistLongClick: (ru.lazarus.subi.subsonic.Playlist) -> Unit,
     onTrackMore: (Song) -> Unit,
@@ -273,8 +287,25 @@ private fun FavoritesContent(
     val showCached = state.showCached
     // Баннер «Нет сети» — только когда сервер наверняка недоступен
     val offline = state.offline
+    val listState = rememberLazyListState()
+
+    // Догружаем страницу, когда до конца треков осталось меньше пяти строк.
+    // Раньше триггером служил отдельный item со спиннером: при быстром свайпе
+    // он мог не появиться в композиции, и индикатор «висел» без загрузки.
+    LaunchedEffect(state.hasMoreSongs, songs.size) {
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val lastSong = visible.lastOrNull { (it.key as? String)?.startsWith("song_") == true }
+            lastSong != null && lastSong.index >= songs.lastIndex - 4
+        }
+            .distinctUntilChanged()
+            .collectLatest { nearBottom ->
+                if (nearBottom && state.hasMoreSongs) viewModel.loadMore()
+            }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().widthIn(max = 840.dp).wrapContentWidth(Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -291,7 +322,12 @@ private fun FavoritesContent(
 
         // ─── Верхние подкатегории: альбомы и плейлисты ──────────────────
         if (state.albums.isNotEmpty() && !showCached) {
-            item { SectionTitle(stringResource(R.string.favorites_albums)) }
+            item {
+                SectionHeader(
+                    title = stringResource(R.string.favorites_albums),
+                    onAllClick = onAlbumsAllClick,
+                )
+            }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(state.albums, key = { _, a -> "top_album_${a.id}" }) { _, album ->
@@ -307,7 +343,12 @@ private fun FavoritesContent(
             }
         }
         if (state.playlists.isNotEmpty() && !showCached) {
-            item { SectionTitle(stringResource(R.string.favorites_playlists)) }
+            item {
+                SectionHeader(
+                    title = stringResource(R.string.favorites_playlists),
+                    onAllClick = onPlaylistsAllClick,
+                )
+            }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(state.playlists, key = { _, p -> "top_playlist_${p.id}" }) { _, p ->
@@ -337,7 +378,7 @@ private fun FavoritesContent(
                         CoverTile(
                             title = album.name,
                             subtitle = stringResource(R.string.home_songs_count, album.trackCount),
-                            artworkUrl = viewModel.cachedArtworkUrl(album.coverArt),
+                            artworkUrl = viewModel.cachedArtworkUrl(album.coverArt, ROW_COVER_SIZE),
                             onClick = { onAlbumClick(album.id) },
                         )
                     }
@@ -401,23 +442,11 @@ private fun FavoritesContent(
             itemsIndexed(songs, key = { _, song -> "song_${song.id}" }) { _, song ->
                 SongRow(
                     song = song,
-                    artworkUrl = viewModel.cachedArtworkUrl(song.coverArt),
+                    artworkUrl = viewModel.cachedArtworkUrl(song.coverArt, ROW_COVER_SIZE),
                     onClick = { viewModel.playSong(song) },
                     onUnstar = { viewModel.unstarSong(song) },
                     onMore = { onTrackMore(song) },
                 )
-            }
-            // Догружаем следующую страницу, когда прокрутили до конца списка
-            if (state.hasMoreSongs) {
-                item(key = "favorites_load_more") {
-                    LaunchedEffect(Unit) { viewModel.loadMore() }
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(Modifier.size(20.dp))
-                    }
-                }
             }
         }
 

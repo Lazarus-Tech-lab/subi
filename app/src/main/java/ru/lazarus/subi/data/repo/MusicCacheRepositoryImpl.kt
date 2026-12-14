@@ -27,6 +27,7 @@ import ru.lazarus.subi.data.prefs.CacheLocation
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.session.LEGACY_SCOPE
 import ru.lazarus.subi.data.session.SessionStore
+import ru.lazarus.subi.data.session.StoredSession
 import ru.lazarus.subi.data.session.cacheScope
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
@@ -38,6 +39,7 @@ import ru.lazarus.subi.subsonic.PlaylistWithSongs
 import ru.lazarus.subi.subsonic.Song
 import java.io.File
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,7 +69,23 @@ constructor(
     private val coverCache: CoverCache,
     private val json: Json,
 ) : MusicCacheRepository {
-    private fun currentScope(): String = cacheScope(sessionStore.get())
+    @Volatile
+    private var scopeOwner: StoredSession? = null
+
+    @Volatile
+    private var scopeValue: String = ""
+
+    /** Хеш считаем только при смене сессии: Flows читают scope на главном потоке. */
+    private fun currentScope(): String {
+        val session = sessionStore.get()
+        if (session !== scopeOwner) {
+            scopeValue = cacheScope(session)
+            scopeOwner = session
+        }
+        return scopeValue
+    }
+
+    private val safeNames = ConcurrentHashMap<String, String>()
 
     /** Перенести записи старой схемы (без привязки к серверу) один раз. */
     private var adoptedScope: String? = null
@@ -370,12 +388,18 @@ constructor(
         // отображения избранного (с последнего лайкнутого)
         starredOrder = ids
         val indexById = ids.withIndex().associate { (index, id) -> id to index }
-        dao.all(scope()).forEach { track ->
-            val index = indexById[track.id]
-            if (track.starred != (index != null) || track.starredIndex != index) {
-                dao.update(track.copy(starred = index != null, starredIndex = index))
+        // Одна транзакция вместо сотен одиночных UPDATE: на 165 лайкнутых
+        // треках это убирает заметный простой при каждом refresh избранного
+        val changed =
+            dao.all(scope()).mapNotNull { track ->
+                val index = indexById[track.id]
+                if (track.starred != (index != null) || track.starredIndex != index) {
+                    track.copy(starred = index != null, starredIndex = index)
+                } else {
+                    null
+                }
             }
-        }
+        if (changed.isNotEmpty()) dao.updateAll(changed)
     }
 
     /** Очистить только текущую область кэша (другие серверы не трогаем). */
@@ -463,7 +487,7 @@ constructor(
     ): Long = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
 
     /** Идентификатор трека может содержать символы, недопустимые в имени файла. */
-    private fun safeName(id: String): String = id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+    private fun safeName(id: String): String = safeNames.getOrPut(id) { SAFE_NAME.replace(id, "_").take(120) }
 
     /** SAF: временный документ не должен совпадать с итоговым именем. */
     private fun partialNameOf(name: String): String = "$name.part"
@@ -485,6 +509,7 @@ constructor(
     )
 
     private companion object {
+        val SAFE_NAME = Regex("[^A-Za-z0-9._-]")
         const val OFFLINE_DIR = "offline_audio"
         const val COVER_ART_SIZE = 300
 

@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -26,8 +27,23 @@ constructor(
 ) {
     private val dir = File(context.filesDir, "playlist_covers").apply { mkdirs() }
 
+    /**
+     * Закэшированные `file://` URI: значение — строка либо [ABSENT] (картинки нет).
+     *
+     * [model] вызывается из композиции, поэтому disk-проверка выполняется
+     * один раз на плейлист, а не на каждый рекомпозиции.
+     */
+    private val models = ConcurrentHashMap<String, Any>()
+
     /** `file://` URI своей картинки плейлиста либо `null`, если её нет. */
-    fun model(playlistId: String): String? = file(playlistId).takeIf(File::exists)?.toURI()?.toString()
+    fun model(playlistId: String): String? {
+        val key = key(playlistId)
+        val known = models[key]
+        if (known != null) return known as? String
+        val uri = file(playlistId).takeIf(File::exists)?.toURI()?.toString()
+        models[key] = uri ?: ABSENT
+        return uri
+    }
 
     /** Копирует выбранное изображение в приложение, уменьшая его до [MAX_SIZE] px. */
     suspend fun save(
@@ -55,20 +71,32 @@ constructor(
         }.getOrDefault(false).also {
             tmp.delete()
             pending.delete()
+            rememberModel(playlistId)
         }
     }
 
     fun delete(playlistId: String) {
         file(playlistId).delete()
+        models.remove(key(playlistId))
+    }
+
+    private fun rememberModel(playlistId: String) {
+        val key = key(playlistId)
+        val uri = file(playlistId).takeIf(File::exists)?.toURI()?.toString()
+        models[key] = uri ?: ABSENT
     }
 
     /** Файл с картинкой плейлиста (для загрузки на сервер). */
     fun file(playlistId: String) = File(dir, "${key(playlistId)}.jpg")
 
     /** id с сервера может содержать что угодно — не даём ему стать путём. */
-    private fun key(playlistId: String) = playlistId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    private fun key(playlistId: String) = KEY_SAFE.replace(playlistId, "_")
 
     private companion object {
         const val MAX_SIZE = 1024
+        val KEY_SAFE = Regex("[^A-Za-z0-9_-]")
+
+        /** Маркер «картинки нет»: `ConcurrentHashMap` не хранит `null`. */
+        val ABSENT = Any()
     }
 }
