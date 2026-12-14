@@ -59,6 +59,8 @@ fun TrackListItem(
             model = artworkUrl ?: track.coverArt,
             contentDescription = null,
             modifier = Modifier.size(40.dp),
+            // У играющего трека — анимированный эквалайзер поверх обложки
+            trackId = track.id,
         )
         // Тексты
         Column(

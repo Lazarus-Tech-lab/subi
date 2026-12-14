@@ -221,6 +221,7 @@ fun ArtistScreen(
                                     model = viewModel.coverArtUrl(song.coverArt),
                                     contentDescription = song.title,
                                     modifier = Modifier.size(48.dp),
+                                    trackId = song.id,
                                 )
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(

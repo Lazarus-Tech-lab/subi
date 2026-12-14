@@ -76,6 +76,7 @@ fun SectionListScreen(
                         subtitle = listOfNotNull(track.artist, track.album).joinToString(" · "),
                         coverArt = homeViewModel.coverArtUrl(track.coverArt),
                         onClick = { homeViewModel.playTrack(track) },
+                        trackId = track.id,
                     )
                 }
 
@@ -100,6 +101,8 @@ private fun ListRow(
     subtitle: String?,
     coverArt: String?,
     onClick: () -> Unit,
+    /** id трека — по нему обложка показывает индикатор «сейчас играет». */
+    trackId: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -112,6 +115,7 @@ private fun ListRow(
             model = coverArt,
             contentDescription = title,
             modifier = Modifier.size(56.dp),
+            trackId = trackId,
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

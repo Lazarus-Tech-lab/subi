@@ -40,7 +40,7 @@ ru.lazarus.subi
 │   ├── ui/                     # переиспользуемые компоненты:
 │   │   ├── AlbumCard.kt, TrackListItem.kt, SectionHeader.kt
 │   │   ├── Skeleton.kt, EmptyState.kt, ErrorState.kt
-│   │   └── EqualizerBars.kt (индикатор «играет»)
+│   │   ├── EqualizerBars.kt, NowPlaying.kt (индикатор «играет»)
 │   ├── navigation/             # Routes.kt, NavGraph (табы + стеки)
 │   ├── permission/             # запрос POST_NOTIFICATIONS (Android 13+)
 │   └── util/                   # форматирование времени, md5, ext
@@ -152,6 +152,11 @@ Android Auto (потом) ───┘         │
 - Если трек скачан (`MusicCacheRepository.localUri`), `PlayerController`
   подставляет `file://` URI вместо stream-URL — воспроизведение без сети.
 - UI никогда не управляет ExoPlayer напрямую — только `PlayerController`.
+- Списки треков знают о текущем треке через `LocalNowPlaying`
+  (`core/ui/NowPlaying.kt`) — он провайдится в `SubiRoot` из
+  `PlayerState.current/isPlaying`. Обложка, получившая `trackId`, рисует
+  поверх себя анимированный эквалайзер (`core/ui/EqualizerBars.kt`):
+  анимация идёт в фазе draw и затрагивает только один бейдж — играющий трек.
 
 ### 4.3. Сессия/аутентификация
 - `SessionStore` (`data/subsonic/`): единый профиль сервера — URL, логин,

@@ -193,6 +193,7 @@ private fun QueueRow(
                 model = artworkUrl,
                 contentDescription = track.title,
                 modifier = Modifier.size(40.dp),
+                trackId = track.id,
             )
             Column(
                 modifier = Modifier

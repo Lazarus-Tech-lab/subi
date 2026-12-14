@@ -354,6 +354,7 @@ private fun SearchResultsView(
                         onClick = { onSongClick(song) },
                         artworkModel = getCoverArt(song.coverArt, COVER_ART_SIZE),
                         isTrack = true,
+                        trackId = song.id,
                         onMore = { onTrackMore(song) },
                     )
                 }
@@ -403,6 +404,8 @@ private fun SearchResultItem(
     modifier: Modifier = Modifier,
     artworkModel: Any? = null,
     isTrack: Boolean = false,
+    /** id трека — по нему обложка показывает индикатор «сейчас играет». */
+    trackId: String? = null,
     onLongClick: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
 ) {
@@ -419,6 +422,7 @@ private fun SearchResultItem(
                     model = artworkModel,
                     contentDescription = title,
                     modifier = Modifier.size(48.dp),
+                    trackId = trackId,
                 )
             } else {
                 AlbumArt(

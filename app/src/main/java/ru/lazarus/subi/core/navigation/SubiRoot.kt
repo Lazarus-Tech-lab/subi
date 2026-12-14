@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +62,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.ui.LocalNowPlaying
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
+import ru.lazarus.subi.core.ui.NowPlaying
 import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
@@ -180,97 +183,103 @@ fun SubiRoot() {
         if (currentTrackId != null) miniHidden = false
     }
 
-    Box(Modifier.fillMaxSize()) {
-        // Проверка сервера при входе (docs/UX.md §6.2)
-        if (serverStatus.available == false) {
-            ServerStatusBanner(
-                checking = serverStatus.checking,
-                onRetry = serverStatusViewModel::check,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        }
-
-        val metrics = rememberAdaptiveMetrics()
-        val onNavigate: (String) -> Unit = { route ->
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id)
-                launchSingleTop = true
-            }
-        }
-        Row(Modifier.fillMaxSize()) {
-            // На планшете нижняя панель заменяется узкой боковой (docs/UI.md)
-            if (metrics.isWide) {
-                AppNavigationRail(
-                    currentRoute = currentRoute,
-                    onNavigate = onNavigate,
+    // Списки читают id текущего трека через LocalNowPlaying, чтобы
+    // подсвечивать играющий трек обложкой с эквалайзером (docs/UI.md §3.1)
+    CompositionLocalProvider(
+        LocalNowPlaying provides NowPlaying(currentTrackId, playerState.isPlaying),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            // Проверка сервера при входе (docs/UX.md §6.2)
+            if (serverStatus.available == false) {
+                ServerStatusBanner(
+                    checking = serverStatus.checking,
+                    onRetry = serverStatusViewModel::check,
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
-            Scaffold(
-                bottomBar = {
-                    AppBottomBar(
+
+            val metrics = rememberAdaptiveMetrics()
+            val onNavigate: (String) -> Unit = { route ->
+                navController.navigate(route) {
+                    popUpTo(navController.graph.findStartDestination().id)
+                    launchSingleTop = true
+                }
+            }
+            Row(Modifier.fillMaxSize()) {
+                // На планшете нижняя панель заменяется узкой боковой (docs/UI.md)
+                if (metrics.isWide) {
+                    AppNavigationRail(
                         currentRoute = currentRoute,
-                        showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
-                        showNavigation = !metrics.isWide,
-                        state = playerUiState,
-                        cover = currentCover,
-                        onMiniPlayerClick = { playerOpen = true },
-                        onPlayPause = playerViewModel::togglePlayPause,
-                        onNext = playerViewModel::next,
-                        onHide = { miniHidden = true },
                         onNavigate = onNavigate,
                     )
-                },
-            ) { innerPadding ->
-                SubiNavGraph(
-                    navController = navController,
-                    homeViewModel = homeViewModel,
-                    favoritesViewModel = favoritesViewModel,
-                    onSnippetsOpen = {
-                        // Лента сниппетов использует отдельный ExoPlayer:
-                        // основную музыку ставим на паузу сразу, до создания VM
-                        playerViewModel.pause()
-                        snippetsOpen = true
+                }
+                Scaffold(
+                    bottomBar = {
+                        AppBottomBar(
+                            currentRoute = currentRoute,
+                            showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
+                            showNavigation = !metrics.isWide,
+                            state = playerUiState,
+                            cover = currentCover,
+                            onMiniPlayerClick = { playerOpen = true },
+                            onPlayPause = playerViewModel::togglePlayPause,
+                            onNext = playerViewModel::next,
+                            onHide = { miniHidden = true },
+                            onNavigate = onNavigate,
+                        )
                     },
+                ) { innerPadding ->
+                    SubiNavGraph(
+                        navController = navController,
+                        homeViewModel = homeViewModel,
+                        favoritesViewModel = favoritesViewModel,
+                        onSnippetsOpen = {
+                            // Лента сниппетов использует отдельный ExoPlayer:
+                            // основную музыку ставим на паузу сразу, до создания VM
+                            playerViewModel.pause()
+                            snippetsOpen = true
+                        },
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding),
+                    )
+                }
+            }
+
+            // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
+            if (playerState.hasQueue && miniHidden && !playerOpen) {
+                MiniPlayerRestoreBadge(
+                    onClick = { miniHidden = false },
                     modifier = Modifier
-                        .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding),
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 16.dp),
                 )
             }
-        }
 
-        // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
-        if (playerState.hasQueue && miniHidden && !playerOpen) {
-            MiniPlayerRestoreBadge(
-                onClick = { miniHidden = false },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 16.dp),
+            PlayerOverlay(
+                visible = playerVisible,
+                queueOpen = queueOpen,
+                playerState = playerState,
+                lyrics = lyricsState,
+                similar = similarState,
+                player = playerViewModel,
+                onPlayerOpenChange = { playerOpen = it },
+                onQueueOpenChange = { queueOpen = it },
+                onMoreClick = { playerMenuVisible = true },
+                // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
+                onArtistClick = playerState.current?.artistId?.let { id ->
+                    {
+                        playerOpen = false
+                        navController.navigate(Routes.artist(id))
+                    }
+                },
+            )
+
+            SnippetsOverlay(
+                visible = snippetsOpen,
+                onClose = { snippetsOpen = false },
             )
         }
-
-        PlayerOverlay(
-            visible = playerVisible,
-            queueOpen = queueOpen,
-            playerState = playerState,
-            lyrics = lyricsState,
-            similar = similarState,
-            player = playerViewModel,
-            onPlayerOpenChange = { playerOpen = it },
-            onQueueOpenChange = { queueOpen = it },
-            onMoreClick = { playerMenuVisible = true },
-            // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
-            onArtistClick = playerState.current?.artistId?.let { id ->
-                {
-                    playerOpen = false
-                    navController.navigate(Routes.artist(id))
-                }
-            },
-        )
-
-        SnippetsOverlay(
-            visible = snippetsOpen,
-            onClose = { snippetsOpen = false },
-        )
     }
 
     // Меню плеера: офлайн-кэш и переход в очередь (docs/UX.md §3.4, §1.4)

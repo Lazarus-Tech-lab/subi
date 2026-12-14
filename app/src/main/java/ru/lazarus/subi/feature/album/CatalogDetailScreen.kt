@@ -230,6 +230,7 @@ fun CatalogDetailScreen(
                                 model = coverArtUrl(track.coverArtId, 120),
                                 contentDescription = track.title,
                                 modifier = Modifier.size(48.dp),
+                                trackId = track.id,
                             )
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(

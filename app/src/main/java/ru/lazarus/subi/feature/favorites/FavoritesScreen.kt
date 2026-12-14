@@ -539,6 +539,7 @@ private fun SongRow(
             model = artworkUrl,
             contentDescription = song.title,
             modifier = Modifier.size(48.dp),
+            trackId = song.id,
         )
         Column(
             modifier = Modifier
