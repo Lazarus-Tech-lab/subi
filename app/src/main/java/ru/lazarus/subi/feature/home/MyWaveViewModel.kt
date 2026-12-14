@@ -1,9 +1,11 @@
 package ru.lazarus.subi.feature.home
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.CatalogRepository
@@ -47,6 +50,7 @@ data class MyWaveUiState(
 class MyWaveViewModel
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     private val catalog: CatalogRepository,
     private val musicCache: MusicCacheRepository,
     private val playerController: PlayerController,
@@ -145,7 +149,7 @@ constructor(
                     }.onFailure { Log.w("SubiWave", "Очередь волны: ${it.message}") }.getOrNull()
                 if (queue.isNullOrEmpty()) {
                     _state.update {
-                        it.copy(loading = false, error = "Нет треков для волны — проверьте избранное")
+                        it.copy(loading = false, error = context.getString(R.string.wave_no_tracks))
                     }
                     return@launch
                 }

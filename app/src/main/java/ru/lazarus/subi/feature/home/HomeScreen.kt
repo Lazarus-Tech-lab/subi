@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,11 +24,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -40,9 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -67,6 +62,7 @@ import ru.lazarus.subi.core.ui.AlbumCard
 import ru.lazarus.subi.core.ui.AlbumCardSkeleton
 import ru.lazarus.subi.core.ui.PlaylistListItem
 import ru.lazarus.subi.core.ui.SectionHeader
+import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackListItem
 import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.Album
@@ -98,6 +94,8 @@ fun HomeScreen(
     onSnippetsClick: () -> Unit = {},
     onGenresAll: () -> Unit = {},
     onGenreClick: (String) -> Unit = {},
+    onYearReviewClick: () -> Unit = {},
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val metrics = rememberAdaptiveMetrics()
@@ -106,6 +104,7 @@ fun HomeScreen(
     val homeOrder by viewModel.homeOrder.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
     var sectionsSheetVisible by remember { mutableStateOf(false) }
+    var actionsTrack by remember { mutableStateOf<Track?>(null) }
     val playAlbum = onAlbumClick ?: { album: Album -> viewModel.playAlbum(album) }
     val playTrack = onTrackClick ?: { track: Track -> viewModel.playTrack(track) }
     val playPlaylist = onPlaylistClick ?: { playlist: Playlist -> viewModel.playPlaylist(playlist) }
@@ -184,11 +183,38 @@ fun HomeScreen(
                             }
                         }
 
+                        // «Итоги года» — отдельная точка входа поверх настроек
+                        // порядка секций (как сезонная карточка в стримингах).
+                        item(key = "year_review") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onYearReviewClick),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ),
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.year_review_open),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.year_review_estimate_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+
                         homeOrder.forEach { key ->
                             if (key in disabledHomeSections) return@forEach
                             when (key) {
                                 "greeting" -> item(key = key) {
-                                    HomeGreeting(username = username)
+                                    HomeGreeting(username = username, greetingRes = state.greetingRes)
                                 }
 
                                 "genres" -> item(key = key) {
@@ -224,6 +250,7 @@ fun HomeScreen(
                                             metrics = metrics,
                                             section = section,
                                             artworkUrl = { id -> viewModel.coverArtUrl(id) },
+                                            playlistArtworkUrl = { id, cover -> viewModel.playlistCoverUrl(id, cover) },
                                             onAlbumClick = playAlbum,
                                             onTrackClick = playTrack,
                                             onPlaylistClick = playPlaylist,
@@ -235,6 +262,7 @@ fun HomeScreen(
                                                     starred = album.starred != null,
                                                 )
                                             },
+                                            onTrackMore = { actionsTrack = it },
                                         )
                                     }
                                 }
@@ -261,71 +289,33 @@ fun HomeScreen(
         albumActions?.let { target ->
             AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
         }
+        HomeTrackActions(
+            track = actionsTrack,
+            onAddToPlaylist = { track -> onAddToPlaylist(track.id, track.title) },
+            onPlayNext = viewModel::playNext,
+            onDismiss = { actionsTrack = null },
+        )
 
-        // Настройка состава главной — в MVP только выключение секций (docs/UX.md §2.1)
         if (sectionsSheetVisible) {
-            ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = { sectionsSheetVisible = false }) {
-                Text(
-                    text = stringResource(R.string.home_customize),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                // Порядок элементов: стрелки вверх/вниз; список прокручивается целиком
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    itemsIndexed(sectionSettings, key = { _, setting -> setting.key }) { index, setting ->
-                        ListItem(
-                            headlineContent = { Text(setting.title) },
-                            leadingContent = {
-                                Column {
-                                    IconButton(
-                                        onClick = {
-                                            val current = homeOrder.toMutableList()
-                                            if (index > 0 && index < current.size) {
-                                                java.util.Collections.swap(current, index - 1, index)
-                                                viewModel.setHomeOrder(current)
-                                            }
-                                        },
-                                        enabled = index > 0,
-                                        modifier = Modifier.size(48.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.ArrowDropUp,
-                                            contentDescription = stringResource(R.string.home_move_up),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            val current = homeOrder.toMutableList()
-                                            if (index < current.size - 1) {
-                                                java.util.Collections.swap(current, index, index + 1)
-                                                viewModel.setHomeOrder(current)
-                                            }
-                                        },
-                                        enabled = index < sectionSettings.lastIndex,
-                                        modifier = Modifier.size(48.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.ArrowDropDown,
-                                            contentDescription = stringResource(R.string.home_move_down),
-                                        )
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = setting.enabled,
-                                    onCheckedChange = {
-                                        viewModel.setSectionEnabled(setting.typeName, it)
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
+            HomeCustomizeSheet(
+                settings = sectionSettings,
+                onMove = { from, to -> moveHomeSection(homeOrder, from, to, viewModel::setHomeOrder) },
+                onToggle = viewModel::setSectionEnabled,
+                onDismiss = { sectionsSheetVisible = false },
+            )
         }
     }
+}
+
+/** Переставить элемент главной и сохранить новый порядок. */
+private fun moveHomeSection(
+    order: List<String>,
+    from: Int,
+    to: Int,
+    save: (List<String>) -> Unit,
+) {
+    if (from !in order.indices || to !in order.indices || from == to) return
+    save(order.toMutableList().apply { add(to, removeAt(from)) })
 }
 
 /**
@@ -467,6 +457,23 @@ private fun AlbumCardRowSkeleton() {
     }
 }
 
+/** Контекстное меню трека на главной. */
+@Composable
+private fun HomeTrackActions(
+    track: Track?,
+    onAddToPlaylist: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (track == null) return
+    TrackActionsSheet(
+        title = track.title,
+        onAddToPlaylist = { onAddToPlaylist(track) },
+        onPlayNext = { onPlayNext(track) },
+        onDismiss = onDismiss,
+    )
+}
+
 /** Рендер одной секции главной. */
 @Suppress("CyclomaticComplexMethod")
 @Composable
@@ -474,11 +481,13 @@ private fun HomeSectionView(
     metrics: AdaptiveMetrics,
     section: HomeSection,
     artworkUrl: (String?) -> String?,
+    playlistArtworkUrl: (String, String?) -> String?,
     onAlbumClick: (Album) -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
     onAllClick: () -> Unit,
     onAlbumLongClick: (Album) -> Unit,
+    onTrackMore: (Track) -> Unit,
 ) {
     Column {
         SectionHeader(
@@ -534,6 +543,7 @@ private fun HomeSectionView(
                                             artworkUrl = artworkUrl(track.coverArt),
                                             maxLines = 2,
                                             horizontalPadding = 0.dp,
+                                            onMore = { onTrackMore(track) },
                                         )
                                     }
                                 }
@@ -550,6 +560,7 @@ private fun HomeSectionView(
                                     artworkUrl = artworkUrl(track.coverArt),
                                     maxLines = 2,
                                     horizontalPadding = 0.dp,
+                                    onMore = { onTrackMore(track) },
                                 )
                             }
                         }
@@ -567,7 +578,7 @@ private fun HomeSectionView(
                                         PlaylistListItem(
                                             playlist = playlist,
                                             onPlaylistClick = onPlaylistClick,
-                                            artworkUrl = artworkUrl(playlist.coverArt),
+                                            artworkUrl = playlistArtworkUrl(playlist.id, playlist.coverArt),
                                         )
                                     }
                                 }
@@ -581,7 +592,7 @@ private fun HomeSectionView(
                                 PlaylistListItem(
                                     playlist = playlist,
                                     onPlaylistClick = onPlaylistClick,
-                                    artworkUrl = artworkUrl(playlist.coverArt),
+                                    artworkUrl = playlistArtworkUrl(playlist.id, playlist.coverArt),
                                 )
                             }
                         }

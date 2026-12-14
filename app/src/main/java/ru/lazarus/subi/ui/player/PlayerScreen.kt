@@ -416,7 +416,7 @@ private fun LyricsSheet(
 ) {
     ModalBottomSheet(sheetMaxWidth = 480.dp, onDismissRequest = onDismiss) {
         Text(
-            text = "Текст песни",
+            text = stringResource(R.string.player_lyrics),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
@@ -458,7 +458,7 @@ private fun LyricsSheet(
             )
 
             else -> Text(
-                text = lyrics.error ?: "Текст не найден",
+                text = lyrics.error ?: stringResource(R.string.player_lyrics_not_found),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -479,19 +479,30 @@ internal fun SeekBar(
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
 
+    // Длительность неизвестна (данные ещё не подготовлены или поток без
+    // размера): ползунок выключен, seek не вызывается — иначе перемотка
+    // увела бы позицию в начало трека.
+    val knownDuration = durationMs > 0
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val shownFraction = if (dragging) dragValue else positionMs.toFloat() / safeDuration
-    val shownPositionMs = if (dragging) (dragValue * safeDuration).toLong() else positionMs
+    val shownFraction =
+        when {
+            !knownDuration -> 0f
+            dragging -> dragValue
+            else -> positionMs.toFloat() / safeDuration
+        }
+    val shownPositionMs =
+        if (dragging && knownDuration) (dragValue * safeDuration).toLong() else positionMs
 
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
             value = shownFraction.coerceIn(0f, 1f),
+            enabled = knownDuration,
             onValueChange = {
                 dragging = true
                 dragValue = it
             },
             onValueChangeFinished = {
-                onSeek((dragValue * safeDuration).toLong())
+                if (knownDuration) onSeek((dragValue * safeDuration).toLong())
                 dragging = false
             },
         )
@@ -507,7 +518,7 @@ internal fun SeekBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = formatTime(durationMs),
+                text = if (knownDuration) formatTime(durationMs) else "--:--",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -578,15 +589,26 @@ fun MiniPlayer(
                 IconButton(onClick = onPlayPause) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Пауза" else "Играть",
+                        contentDescription =
+                        if (state.isPlaying) {
+                            stringResource(R.string.player_pause)
+                        } else {
+                            stringResource(R.string.player_play)
+                        },
                     )
                 }
                 IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Следующий")
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.player_next))
                 }
             }
             LinearProgressIndicator(
-                progress = { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) },
+                progress = {
+                    if (state.durationMs > 0) {
+                        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
@@ -622,7 +644,7 @@ fun CoverImage(
     if (url != null) {
         AsyncImage(
             model = url,
-            contentDescription = "Обложка трека",
+            contentDescription = stringResource(R.string.player_track_art),
             modifier = modifier.fillMaxSize(),
         )
     } else {
@@ -641,8 +663,8 @@ private fun PlayerScreenPreview() {
     MaterialTheme {
         PlayerScreen(
             state = PlayerUiState(
-                title = "Название трека",
-                artist = "Исполнитель",
+                title = stringResource(R.string.player_track_title),
+                artist = stringResource(R.string.player_track_artist),
                 positionMs = 72_000,
                 durationMs = 215_000,
                 isPlaying = true,
@@ -661,8 +683,8 @@ private fun MiniPlayerPreview() {
     MaterialTheme {
         MiniPlayer(
             state = PlayerUiState(
-                title = "Название трека",
-                artist = "Исполнитель",
+                title = stringResource(R.string.player_track_title),
+                artist = stringResource(R.string.player_track_artist),
                 positionMs = 72_000,
                 durationMs = 215_000,
                 isPlaying = true,

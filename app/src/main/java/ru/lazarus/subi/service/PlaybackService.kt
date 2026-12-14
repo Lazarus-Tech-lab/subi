@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.MainActivity
 import ru.lazarus.subi.R
+import ru.lazarus.subi.core.util.AudioExtractors
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED
@@ -54,6 +55,10 @@ import javax.inject.Inject
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+
+    /** Плавный переход: работает на главном потоке, как и сам ExoPlayer. */
+    private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var crossfadeEngine: CrossfadeEngine? = null
 
     /** Кэш аудиопотока: прослушанное не скачивается повторно. */
     @Inject
@@ -82,7 +87,10 @@ class PlaybackService : MediaSessionService() {
             ExoPlayer
                 .Builder(this)
                 // Кэш потока (docs/PLAN.md, фаза 6): SimpleCache + сеть как upstream
-                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
+                // + экстракторы с перемоткой ADTS/VBR-MP3 (см. AudioExtractors)
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(cacheDataSourceFactory, AudioExtractors.factory()),
+                )
                 // Наушники/гарнитура вытащены — ставим на паузу (docs/UX.md §1.3)
                 .setHandleAudioBecomingNoisy(true)
                 // Фокус аудио: звонок/другое приложение забирает фокус — ставим на
@@ -113,6 +121,9 @@ class PlaybackService : MediaSessionService() {
                 }
             },
         )
+
+        crossfadeEngine =
+            CrossfadeEngine(this, player, cacheDataSourceFactory, playbackScope).also { it.start() }
 
         mediaSession =
             MediaSession
@@ -261,6 +272,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         scope.cancel()
+        crossfadeEngine?.release()
+        crossfadeEngine = null
+        playbackScope.cancel()
         mediaSession?.run {
             player.release()
             release()

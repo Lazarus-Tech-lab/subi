@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.data.prefs.CrossfadeStore
+import ru.lazarus.subi.domain.model.CrossfadeSetting
+import ru.lazarus.subi.domain.model.CrossfadeSource
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.CatalogRepository
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
@@ -29,6 +32,7 @@ data class AlbumUiState(
     val starred: Boolean = false,
     val songs: List<Song> = emptyList(),
     val error: String? = null,
+    val crossfade: CrossfadeSetting = CrossfadeSetting.INHERIT,
 )
 
 /** Экран альбома: треки, «Играть» и «Перемешать» (docs/UX.md §3.1). */
@@ -42,13 +46,20 @@ constructor(
     private val playerController: PlayerController,
     private val coverArtResolver: CoverArtResolver,
     private val musicCache: MusicCacheRepository,
+    private val crossfadeStore: CrossfadeStore,
 ) : ViewModel() {
     private val albumId: String = savedStateHandle["albumId"] ?: ""
+    private val crossfadeSource = CrossfadeSource.Album(albumId)
 
     private val _state = MutableStateFlow(AlbumUiState())
     val state: StateFlow<AlbumUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            crossfadeStore.settingFlow(crossfadeSource).collect { setting ->
+                _state.update { it.copy(crossfade = setting) }
+            }
+        }
         viewModelScope.launch {
             // Скачанный альбом открывается из кэша сразу: сервер может быть
             // недоступен, а ждать 15-секундного таймаута не должен даже
@@ -102,7 +113,18 @@ constructor(
 
     fun play(fromIndex: Int = 0) {
         val tracks = _state.value.songs.map { it.toPlaybackTrack() }
-        if (tracks.isNotEmpty()) playerController.play(tracks, fromIndex)
+        if (tracks.isNotEmpty()) playerController.play(tracks, fromIndex, crossfadeSource)
+    }
+
+    /** Индивидуальная настройка плавного перехода для этого альбома. */
+    fun setCrossfade(setting: CrossfadeSetting) = viewModelScope.launch {
+        crossfadeStore.setSetting(crossfadeSource, setting)
+    }
+
+    /** Поставить трек следующим в текущую очередь, не очищая её. */
+    fun playNext(index: Int) {
+        val track = _state.value.songs.getOrNull(index) ?: return
+        playerController.playNext(track.toPlaybackTrack())
     }
 
     fun shuffle() {
@@ -110,7 +132,7 @@ constructor(
             _state.value.songs
                 .map { it.toPlaybackTrack() }
                 .shuffled()
-        if (tracks.isNotEmpty()) playerController.play(tracks)
+        if (tracks.isNotEmpty()) playerController.play(tracks, source = crossfadeSource)
     }
 
     fun toggleStar() {
@@ -124,6 +146,7 @@ constructor(
                 }
             }.onSuccess {
                 _state.update { it.copy(starred = !starred) }
+                musicCache.setAlbumStarred(albumId, !starred)
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
         }
     }

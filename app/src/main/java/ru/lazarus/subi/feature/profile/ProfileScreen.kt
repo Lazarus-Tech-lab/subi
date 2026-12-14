@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,13 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.lazarus.subi.domain.model.NavidromeSession
-import ru.lazarus.subi.subsonic.NowPlayingEntry
+import ru.lazarus.subi.R
 
 /**
  * Экран профиля: активная сессия, смена пароля, управление пользователями
@@ -58,21 +56,21 @@ import ru.lazarus.subi.subsonic.NowPlayingEntry
 fun ProfileScreen(
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
+    onYearReviewClick: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var passwordDialogVisible by remember { mutableStateOf(false) }
     var addUserDialogVisible by remember { mutableStateOf(false) }
     var logoutDialogVisible by remember { mutableStateOf(false) }
-    var sessionsExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Профиль") },
+                title = { Text(stringResource(R.string.profile_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -117,7 +115,7 @@ fun ProfileScreen(
                         if (state.isAdmin) {
                             Spacer(Modifier.size(8.dp))
                             Text(
-                                text = "Админ",
+                                text = stringResource(R.string.profile_admin),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier
@@ -162,129 +160,32 @@ fun ProfileScreen(
                 )
             }
 
-            SectionTitle("Сессия")
+            SectionTitle(stringResource(R.string.profile_session))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    InfoRow("Пользователь", state.username)
-                    InfoRow("Сервер", state.serverUrl)
-                    InfoRow(
-                        label = "Пароль",
-                        value = if (state.rememberPassword) "Запомнён" else "До перезапуска приложения",
-                    )
+                    InfoRow(stringResource(R.string.profile_user), state.username)
+                    InfoRow(stringResource(R.string.profile_server), state.serverUrl)
                     ListItem(
                         headlineContent = {
-                            Text("Выйти", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.profile_logout), color = MaterialTheme.colorScheme.error)
                         },
                         modifier = Modifier.clickable { logoutDialogVisible = true },
                     )
                 }
             }
 
-            // Собственный API Navidrome отдаёт список подключённых клиентов.
-            // Список сворачиваемый; в заголовке видно, сколько сессий играют.
-            if (state.navidrome) {
-                val playingCount = state.sessions.count { nowPlayingFor(it, state.nowPlaying) != null }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { sessionsExpanded = !sessionsExpanded }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = buildString {
-                            append("Активные сессии")
-                            if (playingCount > 0) append(" · $playingCount играет")
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = if (sessionsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (sessionsExpanded) "Свернуть" else "Развернуть",
-                    )
-                }
-                if (sessionsExpanded) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            if (state.sessions.isEmpty()) {
-                                Text(
-                                    text = state.sessionsError ?: "Нет активных сессий",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
-                            state.sessions.forEach { session ->
-                                val playing = nowPlayingFor(session, state.nowPlaying)
-                                ListItem(
-                                    headlineContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = session.client ?: "Клиент",
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            if (playing != null) {
-                                                Spacer(Modifier.size(8.dp))
-                                                Text(
-                                                    text = if (playing.state.equals("paused", ignoreCase = true)) {
-                                                        "пауза"
-                                                    } else {
-                                                        "играет"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    supportingContent = {
-                                        Column {
-                                            Text(
-                                                listOfNotNull(
-                                                    session.userName,
-                                                    session.ip,
-                                                    session.lastSeenText.takeIf { it.isNotBlank() },
-                                                ).joinToString(" · "),
-                                            )
-                                            if (playing != null) {
-                                                Text(
-                                                    text = listOfNotNull(
-                                                        playing.title,
-                                                        playing.artist ?: playing.album,
-                                                    ).joinToString(" — "),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            ListItem(
-                                headlineContent = { Text("Обновить список") },
-                                modifier = Modifier.clickable { viewModel.refresh() },
-                            )
-                        }
-                    }
-                }
-            }
-
-            SectionTitle("Безопасность")
+            SectionTitle(stringResource(R.string.profile_security))
             Card(modifier = Modifier.fillMaxWidth()) {
                 ListItem(
-                    headlineContent = { Text("Сменить пароль") },
-                    supportingContent = { Text("Новый пароль сохранится на сервере") },
+                    headlineContent = { Text(stringResource(R.string.profile_change_password)) },
+                    supportingContent = { Text(stringResource(R.string.profile_change_password_hint)) },
                     modifier = Modifier.clickable { passwordDialogVisible = true },
                 )
             }
 
             // Админские разделы: список пользователей и создание аккаунтов
             if (state.isAdmin) {
-                SectionTitle("Пользователи")
+                SectionTitle(stringResource(R.string.profile_users))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         state.users.forEach { user ->
@@ -293,7 +194,11 @@ fun ProfileScreen(
                                 supportingContent = {
                                     Text(
                                         listOfNotNull(
-                                            if (user.adminRole == true) "Админ" else "Пользователь",
+                                            if (user.adminRole == true) {
+                                                stringResource(R.string.profile_admin)
+                                            } else {
+                                                stringResource(R.string.profile_user)
+                                            },
                                             user.email?.takeIf { it.isNotBlank() },
                                         ).joinToString(" · "),
                                     )
@@ -301,17 +206,22 @@ fun ProfileScreen(
                             )
                         }
                         ListItem(
-                            headlineContent = { Text("Добавить пользователя") },
+                            headlineContent = { Text(stringResource(R.string.profile_add_user)) },
                             modifier = Modifier.clickable { addUserDialogVisible = true },
                         )
                     }
                 }
             }
 
-            SectionTitle("Приложение")
+            SectionTitle(stringResource(R.string.profile_app))
             Card(modifier = Modifier.fillMaxWidth()) {
                 ListItem(
-                    headlineContent = { Text("Настройки") },
+                    headlineContent = { Text(stringResource(R.string.year_review_open)) },
+                    supportingContent = { Text(stringResource(R.string.year_review_estimate_note)) },
+                    modifier = Modifier.clickable { onYearReviewClick() },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_title)) },
                     modifier = Modifier.clickable { onSettingsClick() },
                 )
             }
@@ -339,30 +249,19 @@ fun ProfileScreen(
     if (logoutDialogVisible) {
         AlertDialog(
             onDismissRequest = { logoutDialogVisible = false },
-            title = { Text("Выйти?") },
-            text = { Text("Сессия будет завершена, приложение вернётся к экрану входа.") },
+            title = { Text(stringResource(R.string.profile_logout_title)) },
+            text = { Text(stringResource(R.string.profile_logout_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     logoutDialogVisible = false
                     viewModel.logout()
-                }) { Text("Выйти") }
+                }) { Text(stringResource(R.string.profile_logout)) }
             },
             dismissButton = {
-                TextButton(onClick = { logoutDialogVisible = false }) { Text("Отмена") }
+                TextButton(onClick = { logoutDialogVisible = false }) { Text(stringResource(R.string.playlist_cancel)) }
             },
         )
     }
-}
-
-/** Найти, что играет в сессии: сначала по имени клиента, потом по единственной записи пользователя. */
-private fun nowPlayingFor(
-    session: NavidromeSession,
-    entries: List<NowPlayingEntry>,
-): NowPlayingEntry? {
-    val byUser = entries.filter { it.username.equals(session.userName, ignoreCase = true) }
-    return byUser.firstOrNull { entry ->
-        entry.playerName?.equals(session.client, ignoreCase = true) == true
-    } ?: byUser.singleOrNull()
 }
 
 /** Заголовок секции — как на экране настроек. */
@@ -400,13 +299,13 @@ private fun ChangePasswordDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Сменить пароль") },
+        title = { Text(stringResource(R.string.profile_change_password)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Новый пароль") },
+                    label = { Text(stringResource(R.string.profile_new_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
@@ -415,11 +314,11 @@ private fun ChangePasswordDialog(
                 OutlinedTextField(
                     value = repeat,
                     onValueChange = { repeat = it },
-                    label = { Text("Повторите пароль") },
+                    label = { Text(stringResource(R.string.profile_repeat_password)) },
                     singleLine = true,
                     isError = mismatch,
                     supportingText = if (mismatch) {
-                        { Text("Пароли не совпадают") }
+                        { Text(stringResource(R.string.profile_password_mismatch)) }
                     } else {
                         null
                     },
@@ -435,10 +334,10 @@ private fun ChangePasswordDialog(
                     onConfirm(password)
                     onDismiss()
                 },
-            ) { Text("Сменить") }
+            ) { Text(stringResource(R.string.profile_change)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) }
         },
     )
 }
@@ -456,13 +355,13 @@ private fun AddUserDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый пользователь") },
+        title = { Text(stringResource(R.string.profile_new_user)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Логин") },
+                    label = { Text(stringResource(R.string.profile_login_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -470,7 +369,7 @@ private fun AddUserDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Пароль") },
+                    label = { Text(stringResource(R.string.login_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
@@ -479,7 +378,7 @@ private fun AddUserDialog(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email (необязательно)") },
+                    label = { Text(stringResource(R.string.profile_email_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -488,7 +387,7 @@ private fun AddUserDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Админ", Modifier.weight(1f))
+                    Text(stringResource(R.string.profile_admin), Modifier.weight(1f))
                     Switch(checked = admin, onCheckedChange = { admin = it })
                 }
             }
@@ -500,10 +399,10 @@ private fun AddUserDialog(
                     onConfirm(username, password, email, admin)
                     onDismiss()
                 },
-            ) { Text("Создать") }
+            ) { Text(stringResource(R.string.profile_create)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) }
         },
     )
 }

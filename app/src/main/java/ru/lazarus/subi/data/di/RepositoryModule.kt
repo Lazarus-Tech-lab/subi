@@ -11,6 +11,7 @@ import ru.lazarus.subi.data.repo.MusicCacheRepositoryImpl
 import ru.lazarus.subi.data.repo.PlayerExtrasRepositoryImpl
 import ru.lazarus.subi.data.repo.PlaylistRepositoryImpl
 import ru.lazarus.subi.data.repo.ProfileRepositoryImpl
+import ru.lazarus.subi.data.repo.RoomSubsonicResponseCache
 import ru.lazarus.subi.data.repo.SearchRepositoryImpl
 import ru.lazarus.subi.data.repo.ServerStatusRepositoryImpl
 import ru.lazarus.subi.domain.repository.AuthRepository
@@ -22,6 +23,7 @@ import ru.lazarus.subi.domain.repository.PlaylistRepository
 import ru.lazarus.subi.domain.repository.ProfileRepository
 import ru.lazarus.subi.domain.repository.SearchRepository
 import ru.lazarus.subi.domain.repository.ServerStatusRepository
+import ru.lazarus.subi.subsonic.SubsonicResponseCache
 import javax.inject.Singleton
 
 /** Привязка domain-контрактов к реализациям в data-слое. */
@@ -63,4 +65,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindServerStatusRepository(impl: ServerStatusRepositoryImpl): ServerStatusRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSubsonicResponseCache(impl: RoomSubsonicResponseCache): SubsonicResponseCache
 }

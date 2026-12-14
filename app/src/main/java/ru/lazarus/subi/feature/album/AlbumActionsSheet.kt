@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -31,7 +32,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.R
 import ru.lazarus.subi.domain.repository.MediaAnnotationRepository
+import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.FavoriteCacheService
 import javax.inject.Inject
 
@@ -47,6 +50,7 @@ data class AlbumActionTarget(
 class AlbumActionsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val annotation: MediaAnnotationRepository,
+    private val musicCache: MusicCacheRepository,
 ) : ViewModel() {
 
     private val _busy = MutableStateFlow(false)
@@ -61,6 +65,7 @@ class AlbumActionsViewModel @Inject constructor(
                 } else {
                     annotation.star(albumIds = listOf(albumId))
                 }
+                musicCache.setAlbumStarred(albumId, !starred)
             }.onFailure { android.util.Log.w("SubiAlbum", "star: ${it.message}") }
             _busy.value = false
         }
@@ -92,7 +97,7 @@ fun AlbumActionsSheet(
                 )
             },
             headlineContent = {
-                Text(if (target.starred) "Убрать из избранного" else "В избранное")
+                Text(if (target.starred) stringResource(R.string.favorites_remove) else stringResource(R.string.player_add_favorite))
             },
             modifier = Modifier.clickable(enabled = !busy) {
                 viewModel.toggleStar(target.id, target.starred)
@@ -101,8 +106,8 @@ fun AlbumActionsSheet(
         )
         ListItem(
             leadingContent = { Icon(Icons.Filled.Download, contentDescription = null) },
-            headlineContent = { Text("Скачать альбом") },
-            supportingContent = { Text("Все треки в офлайн-кэш") },
+            headlineContent = { Text(stringResource(R.string.album_download)) },
+            supportingContent = { Text(stringResource(R.string.download_all_tracks)) },
             modifier = Modifier.clickable {
                 viewModel.download(target.id)
                 onDismiss()

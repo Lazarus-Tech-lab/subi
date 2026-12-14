@@ -46,6 +46,7 @@
     <!-- Поиск -->
     <string name="back">Назад</string>
     <string name="search_placeholder">Исполнитель, альбом или трек</string>
+    <string name="search_field_label">Поиск</string>
     <string name="clear_search">Очистить поиск</string>
     <string name="search_artists">Исполнители</string>
     <string name="search_albums">Альбомы</string>
@@ -74,11 +75,21 @@
     <string name="home_random_songs">Случайные треки</string>
     <string name="home_starred">Избранное</string>
     <string name="home_genres">Жанры</string>
-    <string name="genre_tracks_count">%d треков</string>
+    <plurals name="genre_artists_count">
+        <item quantity="one">%d исполнитель</item>
+        <item quantity="few">%d исполнителя</item>
+        <item quantity="many">%d исполнителей</item>
+        <item quantity="other">%d исполнителей</item>
+    </plurals>
     <string name="genres_search">Поиск жанра</string>
     <string name="genres_empty">Жанры не найдены</string>
     <string name="genre_artists_empty">Исполнители не найдены</string>
-    <string name="genre_albums_count">%d альбомов</string>
+    <plurals name="genre_albums_count">
+        <item quantity="one">%d альбом</item>
+        <item quantity="few">%d альбома</item>
+        <item quantity="many">%d альбомов</item>
+        <item quantity="other">%d альбомов</item>
+    </plurals>
     <string name="home_refresh">Обновить</string>
     <string name="home_songs_count">%d треков</string>
     <string name="home_duration_formatted">%s</string>
@@ -154,11 +165,11 @@
 
     <!-- Моя волна на главной (docs/UX.md §2.1) -->
     <string name="wave_title">Моя волна</string>
+    <string name="wave_preset_select">Выбрать вариант волны: %1$s</string>
     <string name="wave_preset_favorites">Избранное</string>
     <string name="wave_preset_random_artist">Случайное у избранных исполнителей</string>
     <string name="wave_preset_mix">Микс: избранные исполнители и треки</string>
     <string name="wave_preset_three_plus_one">3 избранных и 1 новый</string>
-    <string name="wave_all_genres">Все жанры</string>
     <string name="wave_loading">Готовим волну…</string>
     <string name="wave_choose">Выберите волну</string>
     <string name="wave_now_playing">Играет: %1$s</string>
@@ -174,6 +185,8 @@
     <string name="playlist_done">Готово</string>
     <string name="playlist_more">Действия с плейлистом</string>
     <string name="playlist_rename">Переименовать</string>
+    <string name="playlist_set_cover">Поставить свою обложку</string>
+    <string name="playlist_reset_cover">Вернуть обложку с сервера</string>
     <string name="playlist_add_tracks">Добавить треки</string>
     <string name="playlist_add_selected">Добавить (%1$d)</string>
     <string name="playlist_no_candidates">Нет треков для добавления</string>
@@ -184,6 +197,20 @@
     <string name="playlist_save">Сохранить</string>
     <string name="playlist_cancel">Отмена</string>
     <string name="playlist_error">Ошибка</string>
+    <string name="track_add_to_playlist">Добавить в плейлист</string>
+    <string name="track_actions">Действия с треком</string>
+    <string name="track_add_to_playlist_hint">Выбрать плейлист из списка</string>
+    <string name="track_play_next">Играть следующим</string>
+    <string name="track_play_next_hint">Не очищать текущую очередь</string>
+    <string name="playlist_picker_title">Добавить в плейлист</string>
+    <string name="playlist_picker_new">Новый плейлист</string>
+    <string name="playlist_picker_empty">Плейлистов пока нет</string>
+    <string name="playlist_picker_name">Название плейлиста</string>
+    <string name="playlist_songs_count">%d треков</string>
+    <string name="playlist_drag_handle">Перетащить трек</string>
+    <string name="playlist_save_order_title">Сохранить порядок?</string>
+    <string name="playlist_save_order_text">Порядок треков изменён. Отправить его на сервер?</string>
+    <string name="playlist_discard_order">Не сохранять</string>
 
     <!-- Очередь воспроизведения (docs/UX.md §1.4) -->
     <string name="queue_empty">Очередь пуста</string>
@@ -204,4 +231,172 @@
     <string name="favorites_remove">Убрать из избранного</string>
     <string name="favorites_empty">Здесь пока пусто</string>
     <string name="favorites_empty_hint">Отмечайте треки, альбомы и артистов звездой — они появятся здесь</string>
+
+    <!-- Настройки (язык, тема, палитры, кэш) -->
+    <string name="settings_language">Язык</string>
+    <string name="settings_language_system">Как в системе</string>
+    <string name="settings_language_russian">Русский</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_palette">Палитра</string>
+    <string name="settings_palette_material">Material</string>
+    <string name="settings_palette_gruvbox">Gruvbox</string>
+    <string name="settings_palette_nord">Nord</string>
+    <string name="settings_palette_solarized">Solarized</string>
+    <string name="settings_palette_dracula">Dracula</string>
+    <string name="settings_palette_tokyo_night">Tokyo Night</string>
+    <string name="settings_palette_catppuccin">Catppuccin</string>
+    <string name="settings_palette_everforest">Everforest</string>
+    <string name="settings_dynamic_color">Цвета из обоев (Android 12+)</string>
+    <string name="settings_storage">Хранилище кэша</string>
+    <string name="settings_cache_app">Папка приложения</string>
+    <string name="settings_cache_custom">Своя папка</string>
+    <string name="settings_cache_choose">Выбрать папку</string>
+    <string name="settings_offline">Офлайн</string>
+    <string name="settings_auto_cache">Автоматически кэшировать избранное</string>
+    <string name="settings_auto_cache_albums">Кэшировать избранные альбомы</string>
+    <string name="settings_auto_cache_playlists">Кэшировать избранные плейлисты</string>
+    <string name="settings_clear_cache">Очистить кэш</string>
+    <string name="settings_clear_cache_title">Очистить кэш?</string>
+    <string name="settings_clear_cache_text">Будут удалены все скачанные треки, обложки и данные альбомов. Приложение продолжит работать с сервером.</string>
+    <string name="settings_clear">Очистить</string>
+    <string name="settings_cache_cleared">Кэш очищен</string>
+    <string name="settings_folder_error">Не удалось закрепить доступ к папке</string>
+
+    <!-- Настройка главной экрана -->
+    <string name="home_customize_hint">Перетаскивайте элементы, чтобы изменить порядок. Включите или выключите их переключателями.</string>
+    <string name="home_customize_drag">Перетащить элемент</string>
+    <string name="home_customize_close">Потяните вниз за верхний край, чтобы закрыть</string>
+    <string name="home_customize_close_bottom">Долистайте до конца и свайпом вниз закройте панель</string>
+    <string name="home_element_greeting">Приветствие</string>
+    <string name="home_element_my_wave">Моя волна</string>
+    <string name="home_element_snippets">Сниппеты</string>
+    <string name="home_element_random_artist">Случайный исполнитель</string>
+    <string name="home_element_genres">Жанры</string>
+    <string name="home_element_recently_added">Недавно добавленные</string>
+    <string name="home_element_most_played">Популярные альбомы</string>
+
+    <!-- Профиль -->
+    <string name="profile_title">Профиль</string>
+    <string name="profile_admin">Админ</string>
+    <string name="profile_session">Сессия</string>
+    <string name="profile_user">Пользователь</string>
+    <string name="profile_server">Сервер</string>
+    <string name="profile_logout">Выйти</string>
+    <string name="profile_logout_title">Выйти?</string>
+    <string name="profile_logout_text">Сессия будет завершена, приложение вернётся к экрану входа.</string>
+    <string name="profile_security">Безопасность</string>
+    <string name="profile_change_password">Сменить пароль</string>
+    <string name="profile_change_password_hint">Новый пароль сохранится на сервере</string>
+    <string name="profile_users">Пользователи</string>
+    <string name="profile_add_user">Добавить пользователя</string>
+    <string name="profile_role_admin">Админ</string>
+    <string name="profile_role_user">Пользователь</string>
+    <string name="profile_new_user">Новый пользователь</string>
+    <string name="profile_login_hint">Логин</string>
+    <string name="profile_email_hint">Email (необязательно)</string>
+    <string name="profile_password_mismatch">Пароли не совпадают</string>
+    <string name="profile_new_password">Новый пароль</string>
+    <string name="profile_repeat_password">Повторите пароль</string>
+    <string name="profile_change">Сменить</string>
+    <string name="profile_create">Создать</string>
+    <string name="profile_app">Приложение</string>
+    <string name="profile_password_changed">Пароль изменён</string>
+    <string name="profile_password_error">Не удалось сменить пароль</string>
+    <string name="profile_user_created">Пользователь %1$s создан</string>
+    <string name="profile_user_error">Не удалось создать пользователя</string>
+    <string name="favorites_offline_only">Только скачанное</string>
+    <string name="favorites_offline_banner">Нет сети — показываем избранное из кэша</string>
+    <string name="favorites_downloaded_albums">Скачанные альбомы</string>
+    <string name="favorites_downloaded_playlists">Скачанные плейлисты</string>
+    <string name="favorites_downloaded_songs">Скачанные треки</string>
+    <string name="common_error">Ошибка</string>
+    <string name="artist_top_songs">Популярные треки</string>
+    <string name="artist_biography">Биография</string>
+    <string name="artist_expand">Читать далее</string>
+    <string name="common_collapse">Свернуть</string>
+    <string name="common_more">Ещё</string>
+    <string name="player_lyrics">Текст песни</string>
+    <string name="player_lyrics_not_found">Текст не найден</string>
+    <string name="player_track_art">Обложка трека</string>
+    <string name="player_track_title">Название трека</string>
+    <string name="player_track_artist">Исполнитель</string>
+    <string name="section_list_title">Список</string>
+    <string name="section_unavailable">Секция недоступна</string>
+    <string name="album_download">Скачать альбом</string>
+    <string name="download_all_tracks">Все треки в офлайн-кэш</string>
+    <string name="permissions_title">Разрешения при первом запуске</string>
+    <string name="permissions_text">Для работы приложения нужны уведомления (управление музыкой), доступ к Bluetooth-наушникам и доступ к локальной сети — без него Subsonic/Navidrome в вашей сети будет недоступен.</string>
+    <string name="permissions_allow">Разрешить</string>
+    <string name="permissions_later">Позже</string>
+    <string name="home_session_missing">Сессия не найдена</string>
+    <string name="home_catalog_error">Не удалось загрузить каталог</string>
+    <string name="playlist_unavailable">Плейлист недоступен: нет соединения и кэша</string>
+    <string name="playlist_enter_name">Введите название</string>
+    <string name="playlist_read_image_error">Не удалось прочитать изображение</string>
+    <string name="playlist_local_only">Обложка сохранена только на устройстве: сервер не принял изображение</string>
+    <string name="playlist_remove_server_error">Не удалось удалить обложку на сервере — локальная копия удалена</string>
+    <string name="playlist_order_error">Не удалось сохранить порядок: %1$s</string>
+    <string name="playlist_load_tracks_error">Не удалось загрузить треки</string>
+    <string name="playlist_operation_error">Операция не выполнена</string>
+    <string name="player_lyrics_load_error">Не удалось загрузить текст: %1$s</string>
+    <string name="player_lyrics_error">Ошибка загрузки</string>
+    <string name="player_similar_error_detailed">Не удалось подобрать похожие треки: %1$s</string>
+    <string name="snippets_load_error">Не удалось загрузить сниппеты</string>
+    <string name="snippets_load_more_error">Не удалось догрузить ленту</string>
+    <string name="snippets_like_error">Не удалось поставить лайк: %1$s</string>
+    <string name="favorites_server_error_detailed">Ошибка сервера: %1$s</string>
+    <string name="favorites_network_error_detailed">Ошибка сети: %1$s</string>
+    <string name="favorites_unstar_error">Не удалось снять звезду: %1$s</string>
+    <string name="artist_no_artists">В каталоге нет исполнителей</string>
+    <string name="wave_no_tracks">Нет треков для волны — проверьте избранное</string>
+    <string name="cache_channel_name">Кэширование музыки</string>
+    <string name="cache_channel_desc">Прогресс загрузки треков в офлайн-кэш</string>
+    <string name="cache_progress">%1$d из %2$d треков%3$s</string>
+    <string name="cache_preparing">Подготовка…</string>
+    <string name="cache_in_progress">Кэширование: %1$s</string>
+    <string name="cache_title">Кэш избранного</string>
+    <string name="cache_done">Готово</string>
+    <string name="cache_done_summary">Готово: %1$s — %2$s</string>
+    <string name="cache_downloaded_summary">Скачано %1$d из %2$d треков — %3$s</string>
+    <string name="cache_track_error">Трек %1$s: %2$s</string>
+    <string name="cache_metadata_error">Не удалось сохранить данные: %1$s — повторите</string>
+    <string name="cache_nothing_to_retry">Нечего повторять</string>
+    <string name="cache_all_downloaded">Все треки уже скачаны</string>
+    <string name="cache_no_favorite_playlists">В избранном нет плейлистов</string>
+    <string name="cache_failed_playlists">Скачано %1$d из %2$d плейлистов</string>
+
+    <!-- Итоги года -->
+    <string name="year_review_title">Итоги года</string>
+    <string name="year_review_open">Итоги года</string>
+    <string name="year_review_artist">Любимый исполнитель</string>
+    <string name="year_review_album">Самый прослушиваемый альбом</string>
+    <string name="year_review_playlist">Самый прослушиваемый плейлист</string>
+    <string name="year_review_track">Наиболее прослушиваемый трек</string>
+    <string name="year_review_total">Музыка была с вами</string>
+    <string name="year_review_hours_minutes">≈ %1$d ч %2$d мин</string>
+    <string name="year_review_minutes">≈ %d мин</string>
+    <string name="year_review_no_data">Недостаточно данных</string>
+    <string name="year_review_error">Не удалось загрузить итоги года</string>
+    <string name="year_review_estimate_note">Оценка по накопительным счётчикам сервера, а не точное время за год</string>
+    <plurals name="year_review_plays">
+        <item quantity="one">%d прослушивание</item>
+        <item quantity="few">%d прослушивания</item>
+        <item quantity="many">%d прослушиваний</item>
+        <item quantity="other">%d прослушиваний</item>
+    </plurals>
+
+    <!-- Плавные переходы (локальная функция приложения) -->
+    <string name="crossfade_settings">Плавные переходы</string>
+    <string name="crossfade_title">Плавный переход</string>
+    <string name="crossfade_global">Для всех треков</string>
+    <string name="crossfade_favorites">Избранное</string>
+    <string name="crossfade_mode_inherit">Как глобально</string>
+    <string name="crossfade_mode_off">Выключен</string>
+    <string name="crossfade_seconds">%1$d с</string>
+    <string name="crossfade_hint">Переход работает при автоматической смене трека. Ручной пропуск воспроизводит следующий трек сразу.</string>
+    <string name="crossfade_value">Сейчас: %1$s</string>
 </resources>

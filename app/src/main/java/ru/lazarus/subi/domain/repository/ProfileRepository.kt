@@ -4,25 +4,16 @@ package ru.lazarus.subi.domain.repository
 data class ProfileSessionInfo(
     val username: String,
     val serverUrl: String,
-    /** «Запомнить пароль» — иначе сессия живёт только до перезапуска процесса. */
-    val rememberPassword: Boolean,
 )
 
 /**
- * Снимок данных профиля: сервер Navidrome отдаёт сессии и пользователей
- * своим API, обычный Subsonic — методами `getUser`/`getUsers`.
+ * Снимок данных профиля: сервер Navidrome отдаёт пользователей своим API,
+ * обычный Subsonic — методами `getUser`/`getUsers`.
  */
 data class ProfileSnapshot(
     /** Текущий пользователь — админ (доступно управление пользователями). */
     val isAdmin: Boolean,
     val email: String?,
-    /** Navidrome: аккаунт распознан через его собственный API. */
-    val navidrome: Boolean,
-    /** Активные сессии Navidrome (клиенты, подключённые к серверу). */
-    val sessions: List<ru.lazarus.subi.domain.model.NavidromeSession>,
-    val sessionsError: String?,
-    /** Что играют сейчас (Subsonic getNowPlaying) — для подписи к сессиям. */
-    val nowPlaying: List<ru.lazarus.subi.subsonic.NowPlayingEntry>,
     /** Пользователи сервера — заполняется только для админа. */
     val users: List<ru.lazarus.subi.subsonic.User>,
 )

@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,8 @@ fun TrackListItem(
     maxLines: Int = 1,
     /** Горизонтальный отступ строки. */
     horizontalPadding: Dp = 16.dp,
+    /** Иконка контекстного меню трека (добавить в плейлист, играть следующим). */
+    onMore: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -55,6 +59,8 @@ fun TrackListItem(
             model = artworkUrl ?: track.coverArt,
             contentDescription = null,
             modifier = Modifier.size(40.dp),
+            // У играющего трека — анимированный эквалайзер поверх обложки
+            trackId = track.id,
         )
         // Тексты
         Column(
@@ -96,6 +102,14 @@ fun TrackListItem(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
+        }
+        if (onMore != null) {
+            IconButton(onClick = onMore) {
+                Icon(
+                    Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.track_actions),
+                )
+            }
         }
     }
 }

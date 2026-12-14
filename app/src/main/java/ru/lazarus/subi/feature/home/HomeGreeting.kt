@@ -39,23 +39,36 @@ private val GREETING_POOL = listOf(
 )
 
 /**
+ * Выбирает фразу на одно обновление главной. Время суток учитывается сразу,
+ * чтобы «Доброе утро» не превращалось в «Добрый день» при скролле.
+ */
+@StringRes
+internal fun randomGreetingRes(): Int = when (GREETING_POOL.random()) {
+    GreetingKind.BY_TIME -> timeGreetingRes()
+    GreetingKind.HELLO -> R.string.greeting_hello
+    GreetingKind.WELCOME_BACK -> R.string.greeting_welcome
+    GreetingKind.WHAT_TO_LISTEN -> R.string.greeting_what_listen
+    GreetingKind.MUSIC_WAITING -> R.string.greeting_music_waiting
+    GreetingKind.GOOD_MOOD -> R.string.greeting_good_mood
+}
+
+/**
  * Приветствие в самом верху главной (docs/UX.md §2.1): случайная фраза из
  * набора (время суток / нейтральная / музыкальная) + сегодняшняя дата.
- * Фраза выбирается один раз при открытии экрана и не дёргается при скролле.
+ *
+ * Фраза выбирается один раз при обновлении экрана (живёт в [HomeUiState]).
+ * Композовский `remember` здесь не годится: при скролле item выбрасывается
+ * из LazyColumn и при возврате фраза выбирается заново.
  */
 @Composable
-fun HomeGreeting(username: String?, modifier: Modifier = Modifier) {
-    val kind = remember { GREETING_POOL.random() }
+fun HomeGreeting(
+    username: String?,
+    @StringRes greetingRes: Int,
+    modifier: Modifier = Modifier,
+) {
     val name = username?.takeIf { it.isNotBlank() } ?: stringResource(R.string.greeting_friend)
     val date = remember { formatToday() }
-    val title = when (kind) {
-        GreetingKind.BY_TIME -> stringResource(timeGreetingRes(), name)
-        GreetingKind.HELLO -> stringResource(R.string.greeting_hello, name)
-        GreetingKind.WELCOME_BACK -> stringResource(R.string.greeting_welcome, name)
-        GreetingKind.WHAT_TO_LISTEN -> stringResource(R.string.greeting_what_listen, name)
-        GreetingKind.MUSIC_WAITING -> stringResource(R.string.greeting_music_waiting, name)
-        GreetingKind.GOOD_MOOD -> stringResource(R.string.greeting_good_mood, name)
-    }
+    val title = stringResource(greetingRes, name)
 
     Column(modifier = modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
         Text(

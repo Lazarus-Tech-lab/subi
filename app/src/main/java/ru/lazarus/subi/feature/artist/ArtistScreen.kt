@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
@@ -36,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,7 +51,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackArt
+import ru.lazarus.subi.subsonic.Child
 
 /** Экран исполнителя: шапка, альбомы и топ-треки (docs/UX.md §3.2). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,9 +66,12 @@ fun ArtistScreen(
     randomMode: Boolean = false,
     /** Переход к следующему случайному исполнителю (только в [randomMode]). */
     onNextArtist: ((String) -> Unit)? = null,
+    /** Тап «Добавить в плейлист» из меню трека. */
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var actionsIndex by remember { mutableIntStateOf(-1) }
 
     Scaffold(
         topBar = {
@@ -73,7 +80,7 @@ fun ArtistScreen(
                 title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
@@ -98,7 +105,7 @@ fun ArtistScreen(
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
 
                 state.error != null -> Text(
-                    text = state.error ?: "Ошибка",
+                    text = state.error ?: stringResource(R.string.common_error),
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -148,7 +155,12 @@ fun ArtistScreen(
                                 ) {
                                     Icon(
                                         if (state.starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        contentDescription = if (state.starred) "Убрать из избранного" else "В избранное",
+                                        contentDescription =
+                                        if (state.starred) {
+                                            stringResource(R.string.favorites_remove)
+                                        } else {
+                                            stringResource(R.string.player_add_favorite)
+                                        },
                                         tint = if (state.starred) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -191,7 +203,7 @@ fun ArtistScreen(
                     if (state.topSongs.isNotEmpty()) {
                         item(key = "top_title") {
                             Text(
-                                text = "Популярные треки",
+                                text = stringResource(R.string.artist_top_songs),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -209,6 +221,7 @@ fun ArtistScreen(
                                     model = viewModel.coverArtUrl(song.coverArt),
                                     contentDescription = song.title,
                                     modifier = Modifier.size(48.dp),
+                                    trackId = song.id,
                                 )
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(
@@ -223,6 +236,12 @@ fun ArtistScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { actionsIndex = index }) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        contentDescription = stringResource(R.string.track_actions),
                                     )
                                 }
                             }
@@ -260,7 +279,7 @@ fun ArtistScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        "${album.songCount} треков",
+                                        stringResource(R.string.home_songs_count, album.songCount),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -274,6 +293,30 @@ fun ArtistScreen(
             }
         }
     }
+
+    ArtistTrackActions(
+        track = state.topSongs.getOrNull(actionsIndex),
+        onAddToPlaylist = { track -> onAddToPlaylist(track.id, track.title) },
+        onPlayNext = { viewModel.playNext(actionsIndex) },
+        onDismiss = { actionsIndex = -1 },
+    )
+}
+
+/** Контекстное меню трека исполнителя. */
+@Composable
+private fun ArtistTrackActions(
+    track: Child?,
+    onAddToPlaylist: (Child) -> Unit,
+    onPlayNext: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (track == null) return
+    TrackActionsSheet(
+        title = track.title,
+        onAddToPlaylist = { onAddToPlaylist(track) },
+        onPlayNext = onPlayNext,
+        onDismiss = onDismiss,
+    )
 }
 
 /** Свёрнутая биография с раскрытием по кнопке (docs/UX.md §3.2). */
@@ -286,7 +329,7 @@ private fun ArtistBiography(text: String) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(
-            text = "Биография",
+            text = stringResource(R.string.artist_biography),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -299,7 +342,7 @@ private fun ArtistBiography(text: String) {
         )
         if (text.length > 180) {
             TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Свернуть" else "Читать далее")
+                Text(if (expanded) stringResource(R.string.common_collapse) else stringResource(R.string.artist_expand))
             }
         }
     }

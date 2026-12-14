@@ -1,5 +1,7 @@
 package ru.lazarus.subi.feature.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,26 +10,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,12 +54,13 @@ import kotlin.math.sin
 
 /**
  * Карточка «Моя волна» на главной: размытые градиентные «струящиеся» пятна
- * из центра и два списка — вариант волны и жанр из избранного.
+ * из центра и иконка-меню варианта волны внизу слева.
  *
  * Цвета берутся только из [MaterialTheme.colorScheme]. Вместо `Modifier.blur`
  * (не работает до Android 12) используется радиальный градиент, который
  * выглядит размытым на любой версии. Анимация обновляется ~10 раз в секунду:
  * покадровая на этом устройстве стоила ~70% одного ядра (см. профилирование).
+ * Когда волна играет, пятна движутся быстрее и становятся ярче.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,9 +74,17 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
         listOf(scheme.primary, scheme.secondary, scheme.tertiary)
     }
     var phase by remember { mutableStateOf(0f) }
-    LaunchedEffect(Unit) {
+    var presetMenuExpanded by remember { mutableStateOf(false) }
+    // «Лава» заметно оживает, когда волна реально играет, и плавно стихает
+    // на паузе/если играет что-то другое.
+    val activity by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.55f,
+        animationSpec = tween(400),
+        label = "wave_lava_activity",
+    )
+    LaunchedEffect(isPlaying) {
         while (true) {
-            phase += 0.09f
+            phase += if (isPlaying) 0.13f else 0.09f
             delay(100)
         }
     }
@@ -96,22 +105,24 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
     ) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) {
             // Фон-«лава»: три мягких градиентных пятна, смещающиеся по синусоиде.
-            // Размеры увеличены на 20% — одинаково для всех пресетов и жанров.
+            // Размеры увеличены на 20% — одинаково для всех пресетов.
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val base = size.minDimension
+                val alpha = 0.12f + 0.5f * activity
+                val radiusScale = 0.94f + 0.06f * activity
                 blobColors.forEachIndexed { index, color ->
                     val dx = base * 0.192f * sin(phase + index * 2.1f)
                     val dy = base * 0.156f * cos(phase * 0.8f + index * 1.7f)
                     val center = Offset(cx + dx, cy + dy)
-                    val radius = base * (0.576f + 0.072f * sin(phase + index))
+                    val radius = base * (0.576f + 0.072f * sin(phase + index)) * radiusScale
                     drawCircle(
                         center = center,
                         radius = radius,
                         brush =
                         Brush.radialGradient(
-                            colors = listOf(color.copy(alpha = 0.5f), color.copy(alpha = 0f)),
+                            colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
                             center = center,
                             radius = radius,
                         ),
@@ -130,8 +141,8 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = viewModel::toggle) {
+                    Spacer(Modifier.width(2.dp))
+                    IconButton(onClick = viewModel::toggle, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector =
                             when {
@@ -147,7 +158,7 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
                                     else -> R.string.player_play
                                 },
                             ),
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
@@ -170,27 +181,65 @@ fun MyWaveCard(viewModel: MyWaveViewModel) {
                 }
             }
 
-            Row(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth(),
-            ) {
-                WaveDropdown(
-                    label = stringResource(state.selectedPreset.labelRes),
-                    items = WavePreset.entries.map { stringResource(it.labelRes) to it },
-                    selected = state.selectedPreset,
-                    onSelect = viewModel::selectPreset,
-                    modifier = Modifier.weight(1f),
+            // Вариант волны прячется за иконкой ноты; жанрового поля больше нет.
+            WavePresetMenu(
+                selected = state.selectedPreset,
+                expanded = presetMenuExpanded,
+                onExpand = { presetMenuExpanded = true },
+                onDismiss = { presetMenuExpanded = false },
+                onSelect = viewModel::selectPreset,
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+            )
+        }
+    }
+}
+
+/** Иконка ноты с меню варианта волны (выбор только настраивает волну). */
+@Composable
+private fun WavePresetMenu(
+    selected: WavePreset,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onDismiss: () -> Unit,
+    onSelect: (WavePreset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier) {
+        IconButton(
+            onClick = onExpand,
+            colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = scheme.surface.copy(alpha = 0.85f),
+                contentColor = scheme.onSurface,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MusicNote,
+                contentDescription =
+                stringResource(R.string.wave_preset_select, stringResource(selected.labelRes)),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+            WavePreset.entries.forEach { preset ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(preset.labelRes)) },
+                    onClick = {
+                        onDismiss()
+                        onSelect(preset)
+                    },
+                    leadingIcon = {
+                        if (preset == selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    },
                 )
-                if (state.genres.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    WaveDropdown(
-                        label = state.selectedGenre ?: stringResource(R.string.wave_all_genres),
-                        items = listOf(stringResource(R.string.wave_all_genres) to null) +
-                            state.genres.map { it to it },
-                        selected = state.selectedGenre,
-                        onSelect = viewModel::selectGenre,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
         }
     }
@@ -212,57 +261,5 @@ private fun waveSubtitle(
         isWaveQueue && !isPlaying -> stringResource(R.string.wave_paused, presetLabel)
         isPlaying -> stringResource(R.string.wave_now_playing, presetLabel)
         else -> stringResource(R.string.wave_choose)
-    }
-}
-
-/** Кнопка с M3 `DropdownMenu`; выбор только настраивает волну. */
-@Composable
-private fun <T> WaveDropdown(
-    label: String,
-    items: List<Pair<String, T>>,
-    selected: T?,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        FilledTonalButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors =
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { (text, value) ->
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = {
-                        expanded = false
-                        onSelect(value)
-                    },
-                    leadingIcon = {
-                        if (value == selected) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    },
-                )
-            }
-        }
     }
 }

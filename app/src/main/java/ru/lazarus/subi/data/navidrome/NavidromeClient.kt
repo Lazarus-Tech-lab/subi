@@ -10,12 +10,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import ru.lazarus.subi.data.session.SessionStore
-import ru.lazarus.subi.domain.model.NavidromeSession
 import ru.lazarus.subi.domain.model.NavidromeUser
+import ru.lazarus.subi.subsonic.SubsonicResponseCache
+import java.io.File
+import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,6 +32,7 @@ import javax.inject.Singleton
  * `changePassword`/`createUser` там отдают 501. Логин на `/auth/login`
  * по сохранённым логину/паролю serves и как проверка «это Navidrome».
  */
+@Suppress("TooManyFunctions")
 @Singleton
 class NavidromeClient
 @Inject
@@ -34,6 +40,7 @@ constructor(
     private val okHttpClient: OkHttpClient,
     private val sessionStore: SessionStore,
     private val json: Json,
+    private val responseCache: SubsonicResponseCache,
 ) {
     @Volatile private var token: String? = null
 
@@ -76,14 +83,6 @@ constructor(
         admin = false
     }
 
-    /** Активные сессии (клиенты) сервера. */
-    suspend fun sessions(): List<NavidromeSession> {
-        val text = request("GET", "${baseUrl()}/api/player/", auth = true)
-        return json
-            .decodeFromString<List<NavidromeSession>>(text)
-            .sortedByDescending { it.lastSeen.orEmpty() }
-    }
-
     /** Пользователи сервера (не-админу API вернёт 403). */
     suspend fun users(): List<NavidromeUser> {
         val text = request("GET", "${baseUrl()}/api/user/", auth = true)
@@ -124,6 +123,51 @@ constructor(
         request("POST", "${baseUrl()}/api/user/", body = body, auth = true)
     }
 
+    // ─── Плейлисты: операции, которых нет в Subsonic API ───────────────────
+
+    /** Загрузить свою обложку плейлиста (multipart-поле `image`). */
+    suspend fun uploadPlaylistImage(
+        playlistId: String,
+        image: File,
+    ) {
+        val body =
+            MultipartBody
+                .Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("image", image.name, image.asRequestBody("image/jpeg".toMediaType()))
+                .build()
+        request("POST", "${baseUrl()}/api/playlist/${encode(playlistId)}/image", body, auth = true)
+        responseCache.invalidate()
+    }
+
+    /** Удалить свою обложку плейлиста. */
+    suspend fun removePlaylistImage(playlistId: String) {
+        request("DELETE", "${baseUrl()}/api/playlist/${encode(playlistId)}/image", auth = true)
+        responseCache.invalidate()
+    }
+
+    /**
+     * Переставить трек: [from] / [to] — 0-based индексы списка. Navidrome
+     * работает с 1-based позициями строк плейлиста (`playlist_tracks.id`),
+     * поэтому добавляем единицу и в путь, и в `insert_before`.
+     */
+    suspend fun reorderPlaylistTrack(
+        playlistId: String,
+        from: Int,
+        to: Int,
+    ) {
+        val body = buildJsonObject { put("insert_before", (to + 1).toString()) }.toString()
+        request(
+            "PUT",
+            "${baseUrl()}/api/playlist/${encode(playlistId)}/tracks/${from + 1}",
+            body,
+            auth = true,
+        )
+        responseCache.invalidate()
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
     private suspend fun baseUrl(): String = sessionStore.get()?.serverUrl?.trimEnd('/') ?: error("Нет активной сессии сервера")
 
     private suspend fun request(
@@ -131,6 +175,13 @@ constructor(
         url: String,
         body: String? = null,
         auth: Boolean = false,
+    ): String = request(method, url, body?.toRequestBody(JSON_TYPE), auth)
+
+    private suspend fun request(
+        method: String,
+        url: String,
+        body: RequestBody?,
+        auth: Boolean,
     ): String = withContext(Dispatchers.IO) {
         val builder =
             Request
@@ -149,14 +200,10 @@ constructor(
             builder.header("X-ND-Authorization", "Bearer $active")
         }
 
-        if (body != null) {
-            builder.method(method, body.toRequestBody(JSON_TYPE))
-        } else {
-            builder.method(method, null)
-        }
+        builder.method(method, body)
 
         okHttpClient.newCall(builder.build()).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val text = response.body.string()
             if (!response.isSuccessful) {
                 throw IllegalStateException("Navidrome ${response.code}: ${text.take(160)}")
             }

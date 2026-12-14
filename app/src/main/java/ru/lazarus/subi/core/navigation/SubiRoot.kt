@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,13 +62,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ru.lazarus.subi.R
-import ru.lazarus.subi.core.permission.RequestAppPermissions
+import ru.lazarus.subi.core.ui.LocalNowPlaying
 import ru.lazarus.subi.core.ui.MiniPlayerRestoreBadge
+import ru.lazarus.subi.core.ui.NowPlaying
 import ru.lazarus.subi.core.ui.rememberAdaptiveMetrics
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
 import ru.lazarus.subi.feature.album.AlbumScreen
 import ru.lazarus.subi.feature.artist.ArtistScreen
+import ru.lazarus.subi.feature.favorites.FavoritesAllKind
+import ru.lazarus.subi.feature.favorites.FavoritesAllScreen
+import ru.lazarus.subi.feature.favorites.FavoritesViewModel
 import ru.lazarus.subi.feature.genre.GenreArtistsScreen
 import ru.lazarus.subi.feature.genre.GenresScreen
 import ru.lazarus.subi.feature.home.HomeScreen
@@ -78,11 +83,13 @@ import ru.lazarus.subi.feature.player.LyricsUiState
 import ru.lazarus.subi.feature.player.PlayerViewModel
 import ru.lazarus.subi.feature.player.QueueScreen
 import ru.lazarus.subi.feature.player.SimilarUiState
+import ru.lazarus.subi.feature.playlist.PlaylistPickerScreen
 import ru.lazarus.subi.feature.playlist.PlaylistScreen
 import ru.lazarus.subi.feature.profile.ProfileScreen
 import ru.lazarus.subi.feature.search.SearchScreen
 import ru.lazarus.subi.feature.settings.SettingsScreen
 import ru.lazarus.subi.feature.snippets.SnippetsScreen
+import ru.lazarus.subi.feature.year.YearReviewScreen
 import ru.lazarus.subi.ui.player.CoverImage
 import ru.lazarus.subi.ui.player.MiniPlayer
 import ru.lazarus.subi.ui.player.PlayerScreen
@@ -132,8 +139,6 @@ private fun PlayerState.toUiState(emptyTitle: String): PlayerUiState = PlayerUiS
 @Suppress("CyclomaticComplexMethod")
 @Composable
 fun SubiRoot() {
-    RequestAppPermissions()
-
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -146,6 +151,9 @@ fun SubiRoot() {
     val lyricsState by playerViewModel.lyrics.collectAsStateWithLifecycle()
     val similarState by playerViewModel.similar.collectAsStateWithLifecycle()
     val homeViewModel: HomeViewModel = hiltViewModel()
+    // Общий для таба «Библиотека» и экрана полного списка избранного:
+    // данные грузятся один раз, «Все» открывает тот же список
+    val favoritesViewModel: FavoritesViewModel = hiltViewModel()
     val serverStatusViewModel: ServerStatusViewModel = hiltViewModel()
     val serverStatus by serverStatusViewModel.state.collectAsStateWithLifecycle()
 
@@ -175,96 +183,103 @@ fun SubiRoot() {
         if (currentTrackId != null) miniHidden = false
     }
 
-    Box(Modifier.fillMaxSize()) {
-        // Проверка сервера при входе (docs/UX.md §6.2)
-        if (serverStatus.available == false) {
-            ServerStatusBanner(
-                checking = serverStatus.checking,
-                onRetry = serverStatusViewModel::check,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        }
-
-        val metrics = rememberAdaptiveMetrics()
-        val onNavigate: (String) -> Unit = { route ->
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id)
-                launchSingleTop = true
-            }
-        }
-        Row(Modifier.fillMaxSize()) {
-            // На планшете нижняя панель заменяется узкой боковой (docs/UI.md)
-            if (metrics.isWide) {
-                AppNavigationRail(
-                    currentRoute = currentRoute,
-                    onNavigate = onNavigate,
+    // Списки читают id текущего трека через LocalNowPlaying, чтобы
+    // подсвечивать играющий трек обложкой с эквалайзером (docs/UI.md §3.1)
+    CompositionLocalProvider(
+        LocalNowPlaying provides NowPlaying(currentTrackId, playerState.isPlaying),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            // Проверка сервера при входе (docs/UX.md §6.2)
+            if (serverStatus.available == false) {
+                ServerStatusBanner(
+                    checking = serverStatus.checking,
+                    onRetry = serverStatusViewModel::check,
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
-            Scaffold(
-                bottomBar = {
-                    AppBottomBar(
+
+            val metrics = rememberAdaptiveMetrics()
+            val onNavigate: (String) -> Unit = { route ->
+                navController.navigate(route) {
+                    popUpTo(navController.graph.findStartDestination().id)
+                    launchSingleTop = true
+                }
+            }
+            Row(Modifier.fillMaxSize()) {
+                // На планшете нижняя панель заменяется узкой боковой (docs/UI.md)
+                if (metrics.isWide) {
+                    AppNavigationRail(
                         currentRoute = currentRoute,
-                        showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
-                        showNavigation = !metrics.isWide,
-                        state = playerUiState,
-                        cover = currentCover,
-                        onMiniPlayerClick = { playerOpen = true },
-                        onPlayPause = playerViewModel::togglePlayPause,
-                        onNext = playerViewModel::next,
-                        onHide = { miniHidden = true },
                         onNavigate = onNavigate,
                     )
-                },
-            ) { innerPadding ->
-                SubiNavGraph(
-                    navController = navController,
-                    homeViewModel = homeViewModel,
-                    onSnippetsOpen = {
-                        // Лента сниппетов использует отдельный ExoPlayer:
-                        // основную музыку ставим на паузу сразу, до создания VM
-                        playerViewModel.pause()
-                        snippetsOpen = true
+                }
+                Scaffold(
+                    bottomBar = {
+                        AppBottomBar(
+                            currentRoute = currentRoute,
+                            showMiniPlayer = playerState.hasQueue && !miniHidden && !playerOpen,
+                            showNavigation = !metrics.isWide,
+                            state = playerUiState,
+                            cover = currentCover,
+                            onMiniPlayerClick = { playerOpen = true },
+                            onPlayPause = playerViewModel::togglePlayPause,
+                            onNext = playerViewModel::next,
+                            onHide = { miniHidden = true },
+                            onNavigate = onNavigate,
+                        )
                     },
+                ) { innerPadding ->
+                    SubiNavGraph(
+                        navController = navController,
+                        homeViewModel = homeViewModel,
+                        favoritesViewModel = favoritesViewModel,
+                        onSnippetsOpen = {
+                            // Лента сниппетов использует отдельный ExoPlayer:
+                            // основную музыку ставим на паузу сразу, до создания VM
+                            playerViewModel.pause()
+                            snippetsOpen = true
+                        },
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding),
+                    )
+                }
+            }
+
+            // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
+            if (playerState.hasQueue && miniHidden && !playerOpen) {
+                MiniPlayerRestoreBadge(
+                    onClick = { miniHidden = false },
                     modifier = Modifier
-                        .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding),
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 16.dp),
                 )
             }
-        }
 
-        // Бейдж-восстановление: правый верхний угол, если мини-плеер скрыт
-        if (playerState.hasQueue && miniHidden && !playerOpen) {
-            MiniPlayerRestoreBadge(
-                onClick = { miniHidden = false },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 16.dp),
+            PlayerOverlay(
+                visible = playerVisible,
+                queueOpen = queueOpen,
+                playerState = playerState,
+                lyrics = lyricsState,
+                similar = similarState,
+                player = playerViewModel,
+                onPlayerOpenChange = { playerOpen = it },
+                onQueueOpenChange = { queueOpen = it },
+                onMoreClick = { playerMenuVisible = true },
+                // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
+                onArtistClick = playerState.current?.artistId?.let { id ->
+                    {
+                        playerOpen = false
+                        navController.navigate(Routes.artist(id))
+                    }
+                },
+            )
+
+            SnippetsOverlay(
+                visible = snippetsOpen,
+                onClose = { snippetsOpen = false },
             )
         }
-
-        PlayerOverlay(
-            visible = playerVisible,
-            queueOpen = queueOpen,
-            playerState = playerState,
-            lyrics = lyricsState,
-            similar = similarState,
-            player = playerViewModel,
-            onPlayerOpenChange = { playerOpen = it },
-            onQueueOpenChange = { queueOpen = it },
-            onMoreClick = { playerMenuVisible = true },
-            // Тап по исполнителю в плеере → его экран (docs/UX.md §1.3)
-            onArtistClick = playerState.current?.artistId?.let { id ->
-                {
-                    playerOpen = false
-                    navController.navigate(Routes.artist(id))
-                }
-            },
-        )
-
-        SnippetsOverlay(
-            visible = snippetsOpen,
-            onClose = { snippetsOpen = false },
-        )
     }
 
     // Меню плеера: офлайн-кэш и переход в очередь (docs/UX.md §3.4, §1.4)
@@ -436,6 +451,7 @@ private fun AppNavigationRail(
 private fun SubiNavGraph(
     navController: NavHostController,
     homeViewModel: HomeViewModel,
+    favoritesViewModel: FavoritesViewModel,
     onSnippetsOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -464,12 +480,15 @@ private fun SubiNavGraph(
                 onSnippetsClick = onSnippetsOpen,
                 onGenresAll = { navController.navigate(Routes.GENRES) },
                 onGenreClick = { genre -> navController.navigate(Routes.genreAlbums(genre)) },
+                onYearReviewClick = { navController.navigate(Routes.YEAR_REVIEW) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(Routes.SEARCH) {
             SearchScreen(
                 onAlbumClick = { navController.navigate(Routes.album(it.id)) },
                 onArtistClick = { navController.navigate(Routes.artist(it.id)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(Routes.LIBRARY) {
@@ -477,6 +496,26 @@ private fun SubiNavGraph(
                 onArtistClick = { navController.navigate(Routes.artist(it)) },
                 onAlbumClick = { navController.navigate(Routes.album(it)) },
                 onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
+                onAlbumsAllClick = { navController.navigate(Routes.favoritesAll("albums")) },
+                onPlaylistsAllClick = { navController.navigate(Routes.favoritesAll("playlists")) },
+                viewModel = favoritesViewModel,
+            )
+        }
+        composable(
+            Routes.FAVORITES_ALL,
+            arguments = listOf(navArgument("kind") { nullable = true }),
+        ) { entry ->
+            FavoritesAllScreen(
+                kind = if (entry.arguments?.getString("kind") == "playlists") {
+                    FavoritesAllKind.PLAYLISTS
+                } else {
+                    FavoritesAllKind.ALBUMS
+                },
+                onBack = { navController.popBackStack() },
+                onAlbumClick = { navController.navigate(Routes.album(it)) },
+                onPlaylistClick = { navController.navigate(Routes.playlist(it)) },
+                viewModel = favoritesViewModel,
             )
         }
         // Обычный и «случайный» маршруты ведут на один экран —
@@ -491,6 +530,7 @@ private fun SubiNavGraph(
                         artistId = entry.arguments?.getString("artistId").orEmpty(),
                         onBack = { navController.popBackStack() },
                         onAlbumClick = { navController.navigate(Routes.album(it)) },
+                        onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
                         randomMode = randomMode,
                         onNextArtist = { id ->
                             navController.navigate(Routes.randomArtist(id)) {
@@ -509,13 +549,26 @@ private fun SubiNavGraph(
             AlbumScreen(
                 onBack = { navController.popBackStack() },
                 onArtistClick = { navController.navigate(Routes.artist(it)) },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
             )
         }
         composable(
             Routes.PLAYLIST,
             arguments = listOf(navArgument("playlistId") { nullable = true }),
         ) {
-            PlaylistScreen(onBack = { navController.popBackStack() })
+            PlaylistScreen(
+                onBack = { navController.popBackStack() },
+                onAddToPlaylist = { id, _ -> navController.navigate(Routes.playlistPicker(id)) },
+            )
+        }
+        composable(
+            Routes.PLAYLIST_PICKER,
+            arguments = listOf(navArgument("trackId") { nullable = true }),
+        ) {
+            PlaylistPickerScreen(
+                onBack = { navController.popBackStack() },
+                onDone = { navController.popBackStack() },
+            )
         }
         composable(
             Routes.SECTION,
@@ -549,7 +602,12 @@ private fun SubiNavGraph(
             ProfileScreen(
                 onBack = { navController.popBackStack() },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                onYearReviewClick = { navController.navigate(Routes.YEAR_REVIEW) },
             )
+        }
+
+        composable(Routes.YEAR_REVIEW) {
+            YearReviewScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.SETTINGS) {

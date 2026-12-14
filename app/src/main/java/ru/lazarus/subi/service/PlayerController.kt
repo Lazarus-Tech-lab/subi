@@ -28,10 +28,15 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.lazarus.subi.data.image.CoverArtResolver
+import ru.lazarus.subi.data.image.CoverCache
+import ru.lazarus.subi.data.prefs.CrossfadeStore
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
+import ru.lazarus.subi.domain.model.CrossfadeSource
+import ru.lazarus.subi.domain.model.EXTRA_CROSSFADE_MS
 import ru.lazarus.subi.domain.model.PlaybackTrack
 import ru.lazarus.subi.domain.model.PlayerState
 import ru.lazarus.subi.domain.model.RepeatMode
+import ru.lazarus.subi.domain.model.crossfadeMs
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED
 import ru.lazarus.subi.service.PlayerNotificationActions.EXTRA_LIKED_TRACK_ID
@@ -71,6 +76,8 @@ constructor(
     private val clientFactory: SubsonicClientFactory,
     private val musicCache: MusicCacheRepository,
     private val coverArtResolver: CoverArtResolver,
+    private val coverCache: CoverCache,
+    private val crossfadeStore: CrossfadeStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -151,16 +158,21 @@ constructor(
      *
      * @param newTracks очередь в порядке воспроизведения
      * @param startIndex индекс трека, с которого начать
+     * @param source источник очереди: определяет длительность плавного перехода
+     *   (глобальная, избранное, конкретный альбом или плейлист)
      */
     fun play(
         newTracks: List<PlaybackTrack>,
         startIndex: Int = 0,
+        source: CrossfadeSource = CrossfadeSource.Global,
     ) {
         if (newTracks.isEmpty()) return
         scope.launch {
             val player = obtainController()
+            // Настройка едет вместе с очередью: сервис читает её из MediaItem
+            val fadeMs = crossfadeStore.durationMs(source)
             tracks = newTracks
-            val items = newTracks.map { toMediaItem(it) }
+            val items = newTracks.map { toMediaItem(it, fadeMs) }
             val index = startIndex.coerceIn(0, items.lastIndex)
             scrobbledForId = null
             player.setMediaItems(items, index, 0)
@@ -191,7 +203,7 @@ constructor(
                 play(newTracks)
                 return@withControllerSuspend
             }
-            val items = newTracks.map { toMediaItem(it) }
+            val items = newTracks.map { toMediaItem(it, player.currentCrossfadeMs()) }
             val tailStart = index + 1
             val count = player.mediaItemCount
             player.removeMediaItems(tailStart, count)
@@ -205,12 +217,33 @@ constructor(
         if (player.hasNextMediaItem()) player.seekToNextMediaItem()
     }
 
+    /**
+     * Поставить трек сразу после текущего, не очищая и не прерывая очередь.
+     * Если плеер пуст — трек запускается как одиночная очередь.
+     */
+    fun playNext(track: PlaybackTrack) = withControllerSuspend { player ->
+        val index = player.currentMediaItemIndex
+        if (index == C.INDEX_UNSET) {
+            play(listOf(track))
+        } else {
+            val position = index + 1
+            player.addMediaItem(position, toMediaItem(track, player.currentCrossfadeMs()))
+            tracks = tracks.toMutableList().apply { add(position.coerceIn(0, size), track) }
+            syncFrom(player)
+        }
+    }
+
     fun previous() = withController { player ->
         if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
     }
 
     /** Перемотка в позицию (мс) — ползунок полноэкранного плеера. */
-    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs.coerceAtLeast(0)) }
+    fun seekTo(positionMs: Long) = withController { player ->
+        val duration = player.duration
+        val target = positionMs.coerceAtLeast(0)
+        // Не выходим за конец трека: точность CBR-перемотки приблизительная
+        player.seekTo(if (duration > 0) target.coerceAtMost(duration) else target)
+    }
 
     /** Перейти к треку очереди по индексу (тап в экране очереди). */
     fun jumpTo(index: Int) = withController { it.seekTo(index, 0) }
@@ -283,7 +316,7 @@ constructor(
         track: PlaybackTrack,
     ) = withControllerSuspend { player ->
         val position = index.coerceIn(0, player.mediaItemCount)
-        player.addMediaItem(position, toMediaItem(track))
+        player.addMediaItem(position, toMediaItem(track, player.currentCrossfadeMs()))
         tracks = tracks.toMutableList().apply { add(position.coerceIn(0, size), track) }
         syncFrom(player)
     }
@@ -350,9 +383,20 @@ constructor(
         }
     }
 
-    private suspend fun toMediaItem(track: PlaybackTrack): MediaItem {
-        // Обложка текущего трека должна быть доступна и без сети
-        coverArtResolver.ensure(track.coverArt, ARTWORK_SIZE)
+    /** Длительность перехода текущей очереди — для добавляемых в неё треков. */
+    private fun Player.currentCrossfadeMs(): Int = currentMediaItem?.crossfadeMs() ?: 0
+
+    private suspend fun toMediaItem(
+        track: PlaybackTrack,
+        crossfadeMs: Int,
+    ): MediaItem {
+        // Обложку докачиваем в фоне и не ждём: без сети ensure висит на
+        // 15-секундном таймауте OkHttp, и старт воспроизведения из кэша
+        // откладывается на десятки секунд. Локальная копия (если есть)
+        // и так ляжет в artworkUri ниже.
+        if (coverCache.localFile(track.coverArt) == null) {
+            scope.launch { coverArtResolver.ensure(track.coverArt, ARTWORK_SIZE) }
+        }
         return MediaItem
             .Builder()
             .setMediaId(track.id)
@@ -371,8 +415,14 @@ constructor(
                             .model(track.coverArt, ARTWORK_SIZE)
                             ?.let(android.net.Uri::parse),
                     )
-                    // Состояние звезды доступно сервису — для сердца в нотификации
-                    .setExtras(Bundle().apply { putBoolean(EXTRA_STARRED, track.starred) })
+                    // Звезда — для сердца в нотификации, длительность перехода —
+                    // для сервиса: она привязана к очереди, а не к одному треку
+                    .setExtras(
+                        Bundle().apply {
+                            putBoolean(EXTRA_STARRED, track.starred)
+                            putInt(EXTRA_CROSSFADE_MS, crossfadeMs)
+                        },
+                    )
                     .build(),
             ).build()
     }

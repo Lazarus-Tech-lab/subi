@@ -16,12 +16,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.lazarus.subi.R
 import ru.lazarus.subi.data.subsonic.SubsonicClientFactory
 import ru.lazarus.subi.domain.model.DownloadedCollection
 import ru.lazarus.subi.domain.model.toPlaybackTrack
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
+import ru.lazarus.subi.subsonic.Song
 import java.util.Locale
 import javax.inject.Inject
 
@@ -100,7 +102,7 @@ class FavoriteCacheService : Service() {
                     val request = synchronized(queue) { queue.removeFirstOrNull() } ?: break
                     // После предыдущей задачи foreground был снят — восстанавливаем
                     ensureForeground()
-                    lastSummary = "Готово"
+                    lastSummary = getString(R.string.cache_done)
                     val result = runCatching {
                         when {
                             request.albumId != null ->
@@ -108,6 +110,8 @@ class FavoriteCacheService : Service() {
 
                             request.playlistId != null ->
                                 cacheCollection(request.playlistId, isAlbum = false)
+
+                            request.favoritePlaylists -> cacheFavoritePlaylists()
 
                             request.favoriteAlbums -> cacheFavoriteAlbums()
 
@@ -147,7 +151,7 @@ class FavoriteCacheService : Service() {
     }
 
     /** Последняя сводка, чтобы показать её, если новый запрос пришёл во время паузы. */
-    private var lastSummary: String = "Готово"
+    private var lastSummary: String = ""
 
     /** Результат задачи: текст сводки, счётчики и объём в байтах. */
     private data class WorkResult(
@@ -203,14 +207,16 @@ class FavoriteCacheService : Service() {
                 .onSuccess { doneBytes += track.sizeBytes ?: 0L }
                 .onFailure {
                     failedTracks += track
-                    android.util.Log.w(TAG, "Трек ${track.title}: ${it.message}")
+                    android.util.Log.w(TAG, getString(R.string.cache_track_error, track.title, it.message))
                 }
         }
         if (cancelled) return WorkResult(lastSummary)
 
         // В реестр попадает только коллекция, которую реально можно открыть
-        // без сети: метаданные сохранены и хотя бы часть треков скачана
-        if (metadataSaved && failedTracks.size < pending.size) {
+        // без сети: метаданные сохранены и не все треки провалились.
+        // coerceAtLeast(1) покрывает случай, когда все треки уже скачаны раньше:
+        // коллекцию всё равно нужно (пере)зарегистрировать в «Скачанном».
+        if (metadataSaved && failedTracks.size < pending.size.coerceAtLeast(1)) {
             musicCache.markCollection(collection)
         }
         retryQueue = failedTracks.takeIf { it.isNotEmpty() }?.let { RetryQueue(it, collection) }
@@ -218,9 +224,9 @@ class FavoriteCacheService : Service() {
         val failed = failedTracks.size
         lastSummary =
             when {
-                !metadataSaved -> "Не удалось сохранить данные: $name — повторите"
-                failed == 0 -> "Готово: ${formatBytes(doneBytes)} — $name"
-                else -> "Скачано ${pending.size - failed} из ${pending.size} треков — $name"
+                !metadataSaved -> getString(R.string.cache_metadata_error, name)
+                failed == 0 -> getString(R.string.cache_done_summary, formatBytes(doneBytes), name)
+                else -> getString(R.string.cache_downloaded_summary, pending.size - failed, pending.size, name)
             }
         return WorkResult(
             lastSummary,
@@ -234,12 +240,12 @@ class FavoriteCacheService : Service() {
     /** Доскачать треки, которые не удались в прошлый раз. */
     @Suppress("ReturnCount")
     private suspend fun retryFailedTracks(): WorkResult {
-        val retry = retryQueue ?: return WorkResult("Нечего повторять")
+        val retry = retryQueue ?: return WorkResult(getString(R.string.cache_nothing_to_retry))
         val pending = retry.tracks.filterNot { musicCache.isCached(it.id) }
         if (pending.isEmpty()) {
             musicCache.markCollection(retry.collection)
             retryQueue = null
-            return WorkResult("Все треки уже скачаны")
+            return WorkResult(getString(R.string.cache_all_downloaded))
         }
         val totalBytes = pending.sumOf { it.sizeBytes ?: 0L }
         var doneBytes = 0L
@@ -272,14 +278,33 @@ class FavoriteCacheService : Service() {
         )
     }
 
+    /**
+     * Шапки альбомов нужны офлайн только если оттуда скачан хотя бы один трек.
+     * Раньше здесь последовательно опрашивались все albumId из избранного —
+     * на большом списке это давало десятки лишних getAlbum подряд.
+     * Остальные альбомы сохранятся при открытии экрана или скачивании коллекции.
+     */
+    private suspend fun saveStarredAlbumMetadata(songs: List<Song>) {
+        val cachedIds = musicCache.cachedTracks().first().map { it.id }.toSet()
+        val client = clientFactory.get() ?: return
+        songs
+            .mapNotNull { it.albumId }
+            .distinct()
+            .filter { albumId -> songs.any { it.albumId == albumId && it.id in cachedIds } }
+            .forEach { albumId ->
+                runCatching { musicCache.saveAlbum(client.getAlbum(albumId)) }
+            }
+    }
+
     private suspend fun cacheFavorites(): WorkResult {
         val client = clientFactory.get() ?: error("Нет активной сессии сервера")
         val all = client.getStarred2().song
-        // Треки избранных альбомов могут быть уже скачаны — сохраняем и
-        // данные самих альбомов, чтобы их можно было открыть офлайн
-        all.mapNotNull { it.albumId }.distinct().forEach { albumId ->
-            runCatching { musicCache.saveAlbum(client.getAlbum(albumId)) }
-        }
+        // Фиксируем серверный порядок избранного до загрузки: строки кэша
+        // получат позицию сразу при записи и в офлайне пойдут в том же
+        // порядке, что и на сервере
+        musicCache.updateStarredIds(all.map { it.id })
+        // Сохраняем шапки только реально нужных офлайн альбомов
+        saveStarredAlbumMetadata(all)
         val pending = all.filterNot { musicCache.isCached(it.id) }
 
         if (pending.isEmpty()) {
@@ -346,13 +371,41 @@ class FavoriteCacheService : Service() {
         return WorkResult(lastSummary, downloaded = downloadedTracks, failed = failedCount)
     }
 
+    private suspend fun cacheFavoritePlaylists(): WorkResult {
+        val client = clientFactory.get() ?: error("Нет активной сессии сервера")
+        val playlists = client.getPlaylists().playlist
+        if (playlists.isEmpty()) {
+            lastSummary = getString(R.string.cache_no_favorite_playlists)
+            return WorkResult(lastSummary)
+        }
+
+        var failedCount = 0
+        var downloadedTracks = 0
+        for (playlist in playlists) {
+            if (cancelled) break
+            runCatching { cacheCollection(playlist.id, isAlbum = false) }
+                .onSuccess { downloadedTracks += it.downloaded }
+                .onFailure {
+                    failedCount++
+                    android.util.Log.w(TAG, "Плейлист ${playlist.name}: ${it.message}")
+                }
+        }
+        lastSummary =
+            if (failedCount == 0) {
+                getString(R.string.cache_done)
+            } else {
+                getString(R.string.cache_failed_playlists, failedCount, playlists.size)
+            }
+        return WorkResult(lastSummary, downloaded = downloadedTracks, failed = failedCount)
+    }
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Кэширование музыки",
+            getString(R.string.cache_channel_name),
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "Прогресс загрузки треков в офлайн-кэш" }
+        ).apply { description = getString(R.string.cache_channel_desc) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -378,11 +431,11 @@ class FavoriteCacheService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(if (total > 0) "$done из $total треков$volume" else "Подготовка…")
+            .setContentText(if (total > 0) getString(R.string.cache_progress, done, total, volume) else getString(R.string.cache_preparing))
             .setProgress(total, done, total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_delete, "Отмена", cancel)
+            .addAction(android.R.drawable.ic_delete, getString(R.string.playlist_cancel), cancel)
             .build()
     }
 
@@ -393,7 +446,7 @@ class FavoriteCacheService : Service() {
         doneBytes: Long,
         totalBytes: Long,
     ) {
-        val notification = buildNotification("Кэширование: $currentTitle", done, total, doneBytes, totalBytes)
+        val notification = buildNotification(getString(R.string.cache_in_progress, currentTitle), done, total, doneBytes, totalBytes)
         currentNotification = notification
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
     }
@@ -403,7 +456,7 @@ class FavoriteCacheService : Service() {
         if (cancelled) return
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Кэш избранного")
+            .setContentTitle(getString(R.string.cache_title))
             .setContentText(text)
             .setOngoing(false)
         if (retryQueue != null) {
@@ -413,7 +466,7 @@ class FavoriteCacheService : Service() {
                 Intent(this, FavoriteCacheService::class.java).setAction(ACTION_RETRY),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            builder.addAction(android.R.drawable.ic_popup_sync, "Повторить", retry)
+            builder.addAction(android.R.drawable.ic_popup_sync, getString(R.string.retry), retry)
         }
         val notification = builder.build()
         currentNotification = notification
@@ -457,6 +510,7 @@ class FavoriteCacheService : Service() {
         private data class Request(
             val albumId: String? = null,
             val playlistId: String? = null,
+            val favoritePlaylists: Boolean = false,
             val favoriteAlbums: Boolean = false,
             val retryFailed: Boolean = false,
             /**
@@ -480,7 +534,10 @@ class FavoriteCacheService : Service() {
         fun startAlbum(context: Context, albumId: String, silent: Boolean = false) = start(context, Request(albumId = albumId, silent = silent))
 
         /** Скачать плейлист по id. */
-        fun startPlaylist(context: Context, playlistId: String) = start(context, Request(playlistId = playlistId))
+        fun startPlaylist(context: Context, playlistId: String, silent: Boolean = false) = start(context, Request(playlistId = playlistId, silent = silent))
+
+        /** Авто-кэш избранных плейлистов: сохраняем каждый плейлист из списка. */
+        fun startFavoritePlaylists(context: Context) = start(context, Request(favoritePlaylists = true))
 
         /** Скачать все избранные альбомы целиком (настройка «Кэшировать избранные альбомы»). */
         fun startFavoriteAlbums(context: Context) = start(context, Request(favoriteAlbums = true))

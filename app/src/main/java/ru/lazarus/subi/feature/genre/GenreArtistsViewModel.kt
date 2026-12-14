@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import ru.lazarus.subi.data.image.CoverArtResolver
 import ru.lazarus.subi.domain.model.Album
 import ru.lazarus.subi.domain.repository.CatalogRepository
 import javax.inject.Inject
@@ -27,6 +28,7 @@ class GenreArtistsViewModel
 constructor(
     savedStateHandle: SavedStateHandle,
     private val catalog: CatalogRepository,
+    private val coverArtResolver: CoverArtResolver,
 ) : ViewModel() {
     val genre: String = savedStateHandle["genre"] ?: ""
 
@@ -36,6 +38,12 @@ constructor(
     init {
         refresh()
     }
+
+    /**
+     * Coil-модель обложки (URL `getCoverArt` или локальный файл) по
+     * идентификатору `coverArt`: в [GenreArtist] хранится только id.
+     */
+    fun coverArtModel(coverArtId: String?): Any? = coverArtResolver.model(coverArtId, COVER_ART_SIZE)
 
     fun refresh() {
         if (genre.isBlank()) return
@@ -66,5 +74,10 @@ constructor(
                 _state.update { it.copy(loading = false, error = e.message) }
             }
         }
+    }
+
+    private companion object {
+        /** Размер обложки для строки исполнителя. */
+        const val COVER_ART_SIZE = 160
     }
 }

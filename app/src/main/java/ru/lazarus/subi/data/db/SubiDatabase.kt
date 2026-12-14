@@ -4,10 +4,12 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import ru.lazarus.subi.data.db.dao.ApiCacheDao
 import ru.lazarus.subi.data.db.dao.CachedAlbumDao
 import ru.lazarus.subi.data.db.dao.CachedPlaylistDao
 import ru.lazarus.subi.data.db.dao.CachedTrackDao
 import ru.lazarus.subi.data.db.dao.DownloadedCollectionDao
+import ru.lazarus.subi.data.db.entity.ApiCacheEntity
 import ru.lazarus.subi.data.db.entity.CachedAlbumEntity
 import ru.lazarus.subi.data.db.entity.CachedPlaylistEntity
 import ru.lazarus.subi.data.db.entity.CachedTrackEntity
@@ -25,8 +27,9 @@ import ru.lazarus.subi.data.db.entity.DownloadedCollectionEntity
         DownloadedCollectionEntity::class,
         CachedAlbumEntity::class,
         CachedPlaylistEntity::class,
+        ApiCacheEntity::class,
     ],
-    version = 5,
+    version = 7,
     exportSchema = false,
 )
 abstract class SubiDatabase : RoomDatabase() {
@@ -37,6 +40,8 @@ abstract class SubiDatabase : RoomDatabase() {
     abstract fun cachedAlbumDao(): CachedAlbumDao
 
     abstract fun cachedPlaylistDao(): CachedPlaylistDao
+
+    abstract fun apiCacheDao(): ApiCacheDao
 }
 
 /** Добавлена таблица загруженных альбомов и плейлистов. */
@@ -97,6 +102,38 @@ val MIGRATION_4_5 =
                     `json` TEXT NOT NULL,
                     `cachedAt` INTEGER NOT NULL,
                     PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+/** В кэше треков появилась позиция в серверном списке избранного. */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE cached_tracks ADD COLUMN `starredIndex` INTEGER")
+        }
+    }
+
+/**
+ * Кэш привязан к паре (сервер, пользователь), плюс добавлен кэш JSON-ответов API.
+ * Старые строки получают `serverKey = ''` и переносятся на текущую область
+ * при первом обращении к репозиторию ([ru.lazarus.subi.data.repo.MusicCacheRepositoryImpl]).
+ */
+val MIGRATION_6_7 =
+    object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            listOf("cached_tracks", "cached_albums", "cached_playlists", "downloaded_collections").forEach { table ->
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `serverKey` TEXT NOT NULL DEFAULT ''")
+            }
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `api_cache` (
+                    `key` TEXT NOT NULL,
+                    `body` TEXT NOT NULL,
+                    `cachedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`key`)
                 )
                 """.trimIndent(),
             )

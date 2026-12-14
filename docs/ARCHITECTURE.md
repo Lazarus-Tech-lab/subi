@@ -15,7 +15,7 @@
 ├────────────────────────────────────────────────────────────┤
 │  data                                                       │
 │   ├─ subsonic   (Retrofit-интерфейс, DTO, авторизация)     │
-│   ├─ db         (Room: каталог, плейлисты, история)        │
+│   ├─ db         (Room: треки, альбомы, плейлисты, API-кэш) │
 │   └─ repo       (реализации репозиториев, кэш, офлайн-first)│
 ├────────────────────────────────────────────────────────────┤
 │  core     (theme, ui-компоненты, утилиты, ext)              │
@@ -40,7 +40,7 @@ ru.lazarus.subi
 │   ├── ui/                     # переиспользуемые компоненты:
 │   │   ├── AlbumCard.kt, TrackListItem.kt, SectionHeader.kt
 │   │   ├── Skeleton.kt, EmptyState.kt, ErrorState.kt
-│   │   └── EqualizerBars.kt (индикатор «играет»)
+│   │   ├── EqualizerBars.kt, NowPlaying.kt (индикатор «играет»)
 │   ├── navigation/             # Routes.kt, NavGraph (табы + стеки)
 │   ├── permission/             # запрос POST_NOTIFICATIONS (Android 13+)
 │   └── util/                   # форматирование времени, md5, ext
@@ -89,10 +89,11 @@ ru.lazarus.subi
 Правило: `feature/*` не обращается к `data/*` напрямую — только через
 `domain`-интерфейсы (реализации внедряются Hilt'ом).
 
-Сейчас в `data/db` реализован реестр скачанных треков
-(`CachedTrackEntity` + `CachedTrackDao`, БД `subi.db`); кэш каталога —
-следующий шаг. `data/di/PlaybackCacheModule` поставляет `SimpleCache` и
-`CacheDataSource.Factory` для ExoPlayer.
+В `data/db` (БД `subi.db`, схема 7) хранятся реестр скачанных треков,
+полные данные альбомов и плейлистов, реестр загруженных коллекций и кэш
+JSON-ответов API. Все данные привязаны к области (сервер, пользователь).
+`data/di/PlaybackCacheModule` поставляет `SimpleCache` и
+`CacheDataSource.Factory` для ExoPlayer. Подробности — в `CACHE.md`.
 
 ## 3. Ключевые библиотеки
 
@@ -120,11 +121,14 @@ Min SDK 24. Релиз: R8 full mode + `rules.keep` (существующий ф
 
 ### 4.1. Каталог (offline-first)
 ```
-Экран → ViewModel → CatalogRepository
-   ├─ кэш Room → emit сразу (stale-показ)
+Экран → ViewModel → CatalogRepository → SubsonicClient
+   ├─ ApiCacheInterceptor → свежий JSON из Room (< 15 мин) без сети
    └─ Subsonic API → refresh → Room → emit свежего
 ```
-- Ключи кэша: `(serverId, endpoint, params)`.
+- Альбомы и плейлисты имеют отдельный явный офлайн-кэш (полный JSON +
+  восстановление из скачанных треков): `CACHE.md` §4.
+- Ключи кэша: `(cacheScope, endpoint, params)`; `cacheScope` — хеш пары
+  `(serverUrl, username)`, одноразовые `t/s/v/c` из ключа исключаются.
 - Pull-to-refresh → принудительный network-first.
 
 ### 4.2. Плеер
@@ -148,6 +152,11 @@ Android Auto (потом) ───┘         │
 - Если трек скачан (`MusicCacheRepository.localUri`), `PlayerController`
   подставляет `file://` URI вместо stream-URL — воспроизведение без сети.
 - UI никогда не управляет ExoPlayer напрямую — только `PlayerController`.
+- Списки треков знают о текущем треке через `LocalNowPlaying`
+  (`core/ui/NowPlaying.kt`) — он провайдится в `SubiRoot` из
+  `PlayerState.current/isPlaying`. Обложка, получившая `trackId`, рисует
+  поверх себя анимированный эквалайзер (`core/ui/EqualizerBars.kt`):
+  анимация идёт в фазе draw и затрагивает только один бейдж — играющий трек.
 
 ### 4.3. Сессия/аутентификация
 - `SessionStore` (`data/subsonic/`): единый профиль сервера — URL, логин,
@@ -203,6 +212,18 @@ sealed interface Event { … }   // one-shot: snackbar, навигация
 
 - **Производительность**: списки — `LazyColumn/GridView` с `key`,
   обложки — Coil (память/диск), без аллокаций в `composition`.
+- **Baseline Profile**: модуль `:baseline-profile` (`com.android.test` +
+  `androidx.baselineprofile` 1.5.0) собирает hot-пути сценариев «холодный
+  старт» и «Избранное → прокрутка» в
+  `app/src/release/generated/baselineProfiles/baseline-prof.txt` (~19 тыс.
+  строк); при сборке release файл запекается в APK
+  (`assets/dexopt/baseline.prof`), и система компилирует эти методы в нативный
+  код уже при установке — без ожидания сбора статистики на устройстве.
+  Регенерация: `./gradlew :app:generateBaselineProfile` (устройство API 33+,
+  приложение залогинено; connected-тест удаляет пакет с устройства, поэтому
+  данные входа сотрутся). В нижней панели нет текстовых подписей
+  (`NavigationBarItem` только с `icon`) — вкладка ищется по `contentDescription`.
+  Release подписан debug-ключом, иначе его нельзя установить для генерации/замеров.
 - **Память**: Service держит только очередь и плеер; каталог — Room.
 - **Офлайн**: каталог из кэша, баннер «нет сети»; потоки кэшируются на диск,
   скачанные треки играют без сети (фаза 6, частично).
@@ -210,3 +231,37 @@ sealed interface Event { … }   // one-shot: snackbar, навигация
   паролей (OkHttp logging — только debug, санитизация).
 - **Релиз**: minify on, `keepRules/rules.keep` (существующий), без
   crash-репортинга в MVP (добавить Sentry/бэкенд — потом).
+
+## 9. Замеры плавности (jank)
+
+Замеряется `dumpsys gfxinfo` на физическом устройстве. Важно: **debug-сборку
+компилировать нельзя** (dex2oat для debuggable-приложений выдаёт `verify`),
+поэтому замеры — только на release; иначе получаются «фиолетовые» цифры,
+не связанные с кодом приложения.
+
+Рецепт холодной первой прокрутки Избранного:
+
+```bash
+adb shell am force-stop ru.lazarus.subi
+adb shell monkey -p ru.lazarus.subi -c android.intent.category.LAUNCHER 1
+sleep 5
+adb shell dumpsys gfxinfo ru.lazarus.subi reset
+adb shell input tap 675 2240        # таб «Библиотека» (Избранное)
+sleep 3
+for i in $(seq 1 18); do adb shell input swipe 540 1950 540 350 70; done
+adb shell dumpsys gfxinfo ru.lazarus.subi | grep -E 'Janky frames:|90th percentile:'
+```
+
+Результаты (12.12.2026, A059 / Android 17, release + Baseline Profile):
+
+| Сценарий | Janky | 90-й перцентиль |
+|---|---|---|
+| debug, холодная первая прокрутка | 65–72% | 100–125 мс |
+| debug, повторная прокрутка в той же сессии | 8–15% | — |
+| release + Baseline Profile, холодная 1-я | 7.5% | 23 мс |
+| release + Baseline Profile, холодная 2-я | 0.79% | 14 мс |
+| release + Baseline Profile, тёплая | 0.52% | 9 мс |
+| release + `cmd package compile -m speed` (эталон) | 0.4% | 14 мс |
+
+Вывод: фризы первой прокрутки — это отсутствие AOT в debug, а не логика
+приложения; с Baseline Profile release-сборка на уровне эталона.

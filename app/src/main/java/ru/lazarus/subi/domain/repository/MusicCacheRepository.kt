@@ -60,11 +60,26 @@ interface MusicCacheRepository {
     /** Плейлист из локального кэша или null. */
     suspend fun cachedPlaylist(id: String): PlaylistWithSongs?
 
+    /** Плейлист для офлайн-открытия: полные данные или восстановление из треков. */
+    suspend fun offlinePlaylist(id: String): PlaylistWithSongs?
+
+    /** Обновить признак лайка в сохранённых данных альбома. */
+    suspend fun setAlbumStarred(
+        id: String,
+        starred: Boolean,
+    )
+
     /** Удалить кэш плейлиста (при удалении плейлиста на сервере). */
     suspend fun deletePlaylistCache(id: String)
 
-    /** Обновить признак «лайкнут» у кэшированных треков по ids из избранного. */
-    suspend fun updateStarredIds(ids: Set<String>)
+    /**
+     * Обновить признак «лайкнут» и позицию в избранном по ids из сервера.
+     *
+     * @param ids id треков в порядке серверного списка `getStarred2`
+     *   (первый элемент — последний лайкнутый); этот порядок повторяет
+     *   офлайн-избранное.
+     */
+    suspend fun updateStarredIds(ids: List<String>)
 
     /** Лайк/анлайк одного трека (из плеера или уведомления). */
     suspend fun setTrackStarred(

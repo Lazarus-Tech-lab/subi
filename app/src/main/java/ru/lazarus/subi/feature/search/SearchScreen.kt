@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -57,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
+import ru.lazarus.subi.core.ui.TrackActionsSheet
 import ru.lazarus.subi.core.ui.TrackArt
 import ru.lazarus.subi.feature.album.AlbumActionTarget
 import ru.lazarus.subi.feature.album.AlbumActionsSheet
@@ -70,6 +69,7 @@ private const val SEARCH_DEBOUNCE_MILLIS = 500L
 /** Размер обложки (`getCoverArt?size=`) для результатов поиска. */
 private const val COVER_ART_SIZE = 300
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
@@ -77,9 +77,11 @@ fun SearchScreen(
     onArtistClick: (Artist) -> Unit = {},
     // По умолчанию тап по треку запускает очередь из результатов поиска
     onSongClick: (Song) -> Unit = { viewModel.playSong(it) },
+    onAddToPlaylist: (String, String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var albumActions by remember { mutableStateOf<AlbumActionTarget?>(null) }
+    var actionsSong by remember { mutableStateOf<Song?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
@@ -99,7 +101,16 @@ fun SearchScreen(
 
     Scaffold(
         topBar = {
-            SearchTopBar(
+            TopAppBar(title = { Text(stringResource(R.string.placeholder_search_title)) })
+        },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            // Как на экране жанров: поле с подписью живёт в контенте, а не в шапке
+            SearchTextField(
                 query = state.query,
                 onQueryChange = viewModel::onQueryChange,
                 onClear = {
@@ -116,14 +127,8 @@ fun SearchScreen(
                     }
                 },
                 focusRequester = searchFocusRequester,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-        },
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-        ) {
             Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 FilterChip(
                     selected = state.source == SearchSource.SERVER,
@@ -176,6 +181,7 @@ fun SearchScreen(
                                     starred = album.starred != null,
                                 )
                             },
+                            onTrackMore = { actionsSong = it },
                         )
                     }
 
@@ -201,35 +207,32 @@ fun SearchScreen(
                 albumActions?.let { target ->
                     AlbumActionsSheet(target = target, onDismiss = { albumActions = null })
                 }
+                SearchTrackActions(
+                    song = actionsSong,
+                    onAddToPlaylist = { song -> onAddToPlaylist(song.id, song.title) },
+                    onPlayNext = viewModel::playNext,
+                    onDismiss = { actionsSong = null },
+                )
             }
         }
     }
 }
 
+/** Контекстное меню найденного трека. */
 @Composable
-private fun SearchTopBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSearch: () -> Unit,
-    focusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
+private fun SearchTrackActions(
+    song: Song?,
+    onAddToPlaylist: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        SearchTextField(
-            query = query,
-            onQueryChange = onQueryChange,
-            onClear = onClear,
-            onSearch = onSearch,
-            focusRequester = focusRequester,
-        )
-    }
+    if (song == null) return
+    TrackActionsSheet(
+        title = song.title,
+        onAddToPlaylist = { onAddToPlaylist(song) },
+        onPlayNext = { onPlayNext(song) },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -242,13 +245,10 @@ private fun SearchTextField(
     modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .wrapContentWidth(Alignment.CenterHorizontally)
-            .focusRequester(focusRequester),
+        modifier = modifier.focusRequester(focusRequester),
         value = query,
         onValueChange = onQueryChange,
+        label = { Text(stringResource(R.string.search_field_label)) },
         placeholder = {
             Text(
                 text = stringResource(R.string.search_placeholder),
@@ -258,15 +258,6 @@ private fun SearchTextField(
         },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
-        shape = RoundedCornerShape(24.dp),
-        leadingIcon = {
-            Icon(
-                Icons.Default.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) {
@@ -285,15 +276,6 @@ private fun SearchTextField(
         keyboardActions = KeyboardActions(
             onSearch = { onSearch() },
         ),
-        colors = androidx.compose.material3.TextFieldDefaults.colors(
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-            unfocusedIndicatorColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-            disabledIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
     )
 }
 
@@ -305,6 +287,7 @@ private fun SearchResultsView(
     onSongClick: (Song) -> Unit,
     getCoverArt: (String?, Int) -> Any?,
     onAlbumLongClick: (Album) -> Unit,
+    onTrackMore: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -371,6 +354,8 @@ private fun SearchResultsView(
                         onClick = { onSongClick(song) },
                         artworkModel = getCoverArt(song.coverArt, COVER_ART_SIZE),
                         isTrack = true,
+                        trackId = song.id,
+                        onMore = { onTrackMore(song) },
                     )
                 }
             }
@@ -419,7 +404,10 @@ private fun SearchResultItem(
     modifier: Modifier = Modifier,
     artworkModel: Any? = null,
     isTrack: Boolean = false,
+    /** id трека — по нему обложка показывает индикатор «сейчас играет». */
+    trackId: String? = null,
     onLongClick: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -434,6 +422,7 @@ private fun SearchResultItem(
                     model = artworkModel,
                     contentDescription = title,
                     modifier = Modifier.size(48.dp),
+                    trackId = trackId,
                 )
             } else {
                 AlbumArt(
@@ -470,6 +459,11 @@ private fun SearchResultItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+        }
+        if (onMore != null) {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.track_actions))
             }
         }
     }

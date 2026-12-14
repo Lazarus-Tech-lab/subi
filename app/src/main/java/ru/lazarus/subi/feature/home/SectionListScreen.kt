@@ -24,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.lazarus.subi.R
 import ru.lazarus.subi.core.ui.AlbumArt
 import ru.lazarus.subi.domain.model.HomeSectionContent
 
@@ -46,10 +48,10 @@ fun SectionListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(section?.title ?: "Список") },
+                title = { Text(section?.title ?: stringResource(R.string.section_list_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -74,19 +76,20 @@ fun SectionListScreen(
                         subtitle = listOfNotNull(track.artist, track.album).joinToString(" · "),
                         coverArt = homeViewModel.coverArtUrl(track.coverArt),
                         onClick = { homeViewModel.playTrack(track) },
+                        trackId = track.id,
                     )
                 }
 
                 is HomeSectionContent.Playlists -> items(content.items, key = { it.id }) { playlist ->
                     ListRow(
                         title = playlist.name,
-                        subtitle = "${playlist.songCount} треков",
-                        coverArt = homeViewModel.coverArtUrl(playlist.coverArt),
+                        subtitle = stringResource(R.string.home_songs_count, playlist.songCount),
+                        coverArt = homeViewModel.playlistCoverUrl(playlist.id, playlist.coverArt),
                         onClick = { onPlaylistClick(playlist.id) },
                     )
                 }
 
-                null -> item { Text("Секция недоступна") }
+                null -> item { Text(stringResource(R.string.section_unavailable)) }
             }
         }
     }
@@ -98,6 +101,8 @@ private fun ListRow(
     subtitle: String?,
     coverArt: String?,
     onClick: () -> Unit,
+    /** id трека — по нему обложка показывает индикатор «сейчас играет». */
+    trackId: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -110,6 +115,7 @@ private fun ListRow(
             model = coverArt,
             contentDescription = title,
             modifier = Modifier.size(56.dp),
+            trackId = trackId,
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

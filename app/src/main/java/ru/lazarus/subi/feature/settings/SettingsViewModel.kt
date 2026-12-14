@@ -17,23 +17,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.lazarus.subi.R
 import ru.lazarus.subi.core.theme.PaletteMode
+import ru.lazarus.subi.core.util.AppLanguage
 import ru.lazarus.subi.data.image.CoverCache
 import ru.lazarus.subi.data.prefs.AppSettings
 import ru.lazarus.subi.data.prefs.CacheLocation
+import ru.lazarus.subi.data.prefs.CrossfadeStore
 import ru.lazarus.subi.data.prefs.SettingsStore
 import ru.lazarus.subi.data.prefs.ThemeMode
+import ru.lazarus.subi.domain.model.CrossfadeSetting
+import ru.lazarus.subi.domain.model.CrossfadeSource
 import ru.lazarus.subi.domain.repository.MusicCacheRepository
 import ru.lazarus.subi.service.FavoriteCacheService
 import javax.inject.Inject
 
 /** Настройки приложения (docs/PLAN.md, фаза 5). */
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class SettingsViewModel
 @Inject
 constructor(
     @ApplicationContext private val context: Context,
     private val settingsStore: SettingsStore,
+    private val crossfadeStore: CrossfadeStore,
     private val musicCache: MusicCacheRepository,
     private val coverCache: CoverCache,
     private val audioStreamCache: Cache,
@@ -52,9 +59,17 @@ constructor(
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsStore.setThemeMode(mode) }
 
+    fun setLanguage(language: AppLanguage) = viewModelScope.launch { settingsStore.setLanguage(language) }
+
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsStore.setDynamicColor(enabled) }
 
     fun setPalette(mode: PaletteMode) = viewModelScope.launch { settingsStore.setPalette(mode) }
+
+    /** Плавный переход: глобально и отдельно для избранного. */
+    fun setCrossfade(
+        source: CrossfadeSource,
+        setting: CrossfadeSetting,
+    ) = viewModelScope.launch { crossfadeStore.setSetting(source, setting) }
 
     fun setAutoCacheFavorites(enabled: Boolean) = viewModelScope.launch {
         settingsStore.setAutoCacheFavorites(enabled)
@@ -65,6 +80,11 @@ constructor(
     fun setAutoCacheFavoriteAlbums(enabled: Boolean) = viewModelScope.launch {
         settingsStore.setAutoCacheFavoriteAlbums(enabled)
         if (enabled) FavoriteCacheService.startFavoriteAlbums(context)
+    }
+
+    fun setAutoCacheFavoritePlaylists(enabled: Boolean) = viewModelScope.launch {
+        settingsStore.setAutoCacheFavoritePlaylists(enabled)
+        if (enabled) FavoriteCacheService.startFavoritePlaylists(context)
     }
 
     fun useAppCache() = viewModelScope.launch {
@@ -79,7 +99,7 @@ constructor(
                 context.contentResolver.takePersistableUriPermission(uri, flags)
             }
         if (persisted.isFailure) {
-            _folderError.value = "Не удалось закрепить доступ к папке — использую папку приложения"
+            _folderError.value = context.getString(R.string.settings_folder_error)
             settingsStore.setCacheLocation(CacheLocation.APP)
             return@launch
         }
@@ -101,7 +121,7 @@ constructor(
             }
             runCatching { imageLoader.diskCache?.clear() }
         }
-        _cacheMessage.value = "Кэш очищен"
+        _cacheMessage.value = context.getString(R.string.settings_cache_cleared)
     }
 
     fun dismissCacheMessage() {

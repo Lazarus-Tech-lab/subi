@@ -25,3 +25,5 @@ dependencyResolutionManagement {
 rootProject.name = "subi"
 include(":app")
 include(":subsonic-api")
+// Генератор Baseline Profile (com.android.test, целится в :app)
+include(":baseline-profile")
