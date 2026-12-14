@@ -87,7 +87,10 @@ internal class ApiCacheInterceptor(
                 "getGenres",
                 "getPlaylists",
                 "getPlaylist",
-                "getRandomSongs",
+                // getRandomSongs намеренно НЕ кэшируется: ответ недетерминирован,
+                // а ключ зависит только от параметров — одинаковый size=30 давал
+                // бы 15 минут одну и ту же «случайную» пачку (лента сниппетов
+                // шла по кругу). См. docs/CACHE.md §5.
                 "getTopSongs",
                 "getArtistInfo2",
                 "getSong",

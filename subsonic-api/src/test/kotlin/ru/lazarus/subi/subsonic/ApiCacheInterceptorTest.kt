@@ -127,6 +127,33 @@ class ApiCacheInterceptorTest {
         assertTrue(cache.entries.isEmpty())
     }
 
+    @Test
+    fun doesNotCacheRandomSongs() {
+        val server = MockWebServer()
+        repeat(2) {
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(okBody))
+        }
+        server.start()
+
+        val cache = MemoryCache()
+        val client = client(cache)
+        // Одинаковые параметры → одинаковый ключ кэша: если бы ответ
+        // кэшировался, каждая порция ленты сниппетов получала бы одни и те же
+        // «случайные» треки в течение TTL
+        val url = server.url("/rest/getRandomSongs?u=user&f=json&size=30&t=aaa&s=111&v=1.16.1&c=subi")
+
+        try {
+            repeat(2) {
+                client.newCall(Request.Builder().url(url).build()).execute().use { assertEquals(okBody, it.body!!.string()) }
+            }
+        } finally {
+            server.shutdown()
+        }
+
+        assertEquals(2, server.requestCount)
+        assertTrue(cache.entries.isEmpty())
+    }
+
     @Test(expected = IOException::class)
     fun doesNotCacheBinaryResponses() {
         val server = MockWebServer()

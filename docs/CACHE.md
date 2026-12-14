@@ -139,6 +139,13 @@ by `clearAll()`.
   `getPlaylist(s)`, `getArtist(s)`, `getGenres`, `search2/3`, etc.).
   Mutations and `ping` are never cached, so login checks and writes always
   reach the server.
+- **Non-deterministic endpoints are never cached.** `getRandomSongs` is
+  excluded on purpose: the key only depends on the query parameters, so every
+  `getRandomSongs?size=30` would hit the same entry and return the same
+  "random" batch for the whole TTL. That is what made the snippets feed loop
+  after the first page (`SnippetsViewModel.loadMore()` re-appended the cached
+  batch). The same applies to any endpoint whose answer is not a pure function
+  of its parameters.
 - The key strips one-time auth parameters `t/s/v/c` but keeps `u` and all
   real query parameters, so different users and requests do not collide.
 - A **fresh** response (TTL 15 minutes) is served without a network request.
